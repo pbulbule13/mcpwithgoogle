@@ -72,6 +72,7 @@ def initialize():
     except Exception as e:
         logger.error(f"Initialization failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 
@@ -100,18 +101,17 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "prompt": {
                         "type": "string",
-                        "description": "Test prompt to send to LLM"
+                        "description": "Test prompt to send to LLM",
                     },
                     "force_provider": {
                         "type": "string",
                         "enum": ["euron", "deepseek", "gemini", "claude"],
-                        "description": "Force specific provider (optional)"
-                    }
+                        "description": "Force specific provider (optional)",
+                    },
                 },
-                "required": ["prompt"]
-            }
+                "required": ["prompt"],
+            },
         ),
-
         # LLM Health Check Tool
         Tool(
             name="llm_health",
@@ -127,12 +127,8 @@ async def list_tools() -> list[Tool]:
 
             Useful for monitoring LLM system health.
             """,
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
+            inputSchema={"type": "object", "properties": {}},
         ),
-
         # LLM Smart Assistant Tool
         Tool(
             name="ai_assistant",
@@ -154,16 +150,15 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "task": {
                         "type": "string",
-                        "description": "What you want the AI to do"
+                        "description": "What you want the AI to do",
                     },
                     "context": {
                         "type": "string",
-                        "description": "Additional context (optional)"
-                    }
-                }
-            }
+                        "description": "Additional context (optional)",
+                    },
+                },
+            },
         ),
-
         # Configuration Tool
         Tool(
             name="show_config",
@@ -176,12 +171,8 @@ async def list_tools() -> list[Tool]:
             - Feature flags
             - System settings
             """,
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
+            inputSchema={"type": "object", "properties": {}},
         ),
-
         # Calendar: Create Event / Block Time
         Tool(
             name="create_calendar_event",
@@ -205,39 +196,38 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "Event title (e.g., 'Interview Prep', 'Meeting with John')"
+                        "description": "Event title (e.g., 'Interview Prep', 'Meeting with John')",
                     },
                     "start_time": {
                         "type": "string",
-                        "description": "Start time in ISO format (e.g., '2025-11-03T20:00:00') or natural language"
+                        "description": "Start time in ISO format (e.g., '2025-11-03T20:00:00') or natural language",
                     },
                     "end_time": {
                         "type": "string",
-                        "description": "End time in ISO format or natural language"
+                        "description": "End time in ISO format or natural language",
                     },
                     "description": {
                         "type": "string",
-                        "description": "Event description (optional)"
+                        "description": "Event description (optional)",
                     },
                     "location": {
                         "type": "string",
-                        "description": "Event location (optional)"
+                        "description": "Event location (optional)",
                     },
                     "reminders": {
                         "type": "array",
                         "items": {"type": "integer"},
-                        "description": "Reminder minutes before event (e.g., [15, 60] for 15min and 1hr reminders)"
+                        "description": "Reminder minutes before event (e.g., [15, 60] for 15min and 1hr reminders)",
                     },
                     "timezone": {
                         "type": "string",
                         "description": "Timezone (default: America/Los_Angeles)",
-                        "default": "America/Los_Angeles"
-                    }
+                        "default": "America/Los_Angeles",
+                    },
                 },
-                "required": ["title", "start_time", "end_time"]
-            }
+                "required": ["title", "start_time", "end_time"],
+            },
         ),
-
         # Calendar: Get Events
         Tool(
             name="get_calendar_events",
@@ -255,21 +245,20 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "time_min": {
                         "type": "string",
-                        "description": "Start time (ISO format or 'now', 'today', 'tomorrow')"
+                        "description": "Start time (ISO format or 'now', 'today', 'tomorrow')",
                     },
                     "time_max": {
                         "type": "string",
-                        "description": "End time (ISO format or 'end_of_day', 'end_of_week')"
+                        "description": "End time (ISO format or 'end_of_day', 'end_of_week')",
                     },
                     "max_results": {
                         "type": "integer",
                         "description": "Maximum events to return",
-                        "default": 10
-                    }
-                }
-            }
+                        "default": 10,
+                    },
+                },
+            },
         ),
-
         # Calendar: Update Event
         Tool(
             name="update_calendar_event",
@@ -285,36 +274,29 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "event_id": {
-                        "type": "string",
-                        "description": "Event ID to update"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "New title (optional)"
-                    },
+                    "event_id": {"type": "string", "description": "Event ID to update"},
+                    "title": {"type": "string", "description": "New title (optional)"},
                     "start_time": {
                         "type": "string",
-                        "description": "New start time (optional)"
+                        "description": "New start time (optional)",
                     },
                     "end_time": {
                         "type": "string",
-                        "description": "New end time (optional)"
+                        "description": "New end time (optional)",
                     },
                     "description": {
                         "type": "string",
-                        "description": "New description (optional)"
+                        "description": "New description (optional)",
                     },
                     "reminders": {
                         "type": "array",
                         "items": {"type": "integer"},
-                        "description": "New reminder minutes (optional)"
-                    }
+                        "description": "New reminder minutes (optional)",
+                    },
                 },
-                "required": ["event_id"]
-            }
+                "required": ["event_id"],
+            },
         ),
-
         # INTELLIGENT AGENT: Book Calendar Time
         Tool(
             name="book_calendar_time",
@@ -342,18 +324,17 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "request": {
                         "type": "string",
-                        "description": "Natural language booking request (e.g., 'Block tomorrow 1-2 PM for pickup')"
+                        "description": "Natural language booking request (e.g., 'Block tomorrow 1-2 PM for pickup')",
                     },
                     "timezone": {
                         "type": "string",
                         "description": "Timezone (default: America/Los_Angeles)",
-                        "default": "America/Los_Angeles"
-                    }
+                        "default": "America/Los_Angeles",
+                    },
                 },
-                "required": ["request"]
-            }
+                "required": ["request"],
+            },
         ),
-
         # INTELLIGENT AGENT: Find Free Time
         Tool(
             name="find_free_time",
@@ -372,24 +353,22 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "date": {
                         "type": "string",
-                        "description": "Date to search (e.g., 'tomorrow', '2025-11-05', 'next Monday')"
+                        "description": "Date to search (e.g., 'tomorrow', '2025-11-05', 'next Monday')",
                     },
                     "duration_minutes": {
                         "type": "integer",
                         "description": "Required duration in minutes (default: 60)",
-                        "default": 60
+                        "default": 60,
                     },
                     "between_hours": {
                         "type": "array",
                         "items": {"type": "integer"},
-                        "description": "Time range as [start_hour, end_hour] (default: [9, 17] for 9AM-5PM)"
-                    }
-                }
-            }
+                        "description": "Time range as [start_hour, end_hour] (default: [9, 17] for 9AM-5PM)",
+                    },
+                },
+            },
         ),
-
         # ============ EMAIL TOOLS ============
-
         # Email: Search Emails
         Tool(
             name="search_emails",
@@ -411,45 +390,44 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Gmail search query (e.g., 'from:example@gmail.com subject:interview')"
+                        "description": "Gmail search query (e.g., 'from:example@gmail.com subject:interview')",
                     },
                     "max_results": {
                         "type": "integer",
                         "description": "Maximum emails to return (default: 50)",
-                        "default": 50
+                        "default": 50,
                     },
                     "after_date": {
                         "type": "string",
-                        "description": "Filter emails after this date (ISO format: 2024-01-01)"
+                        "description": "Filter emails after this date (ISO format: 2024-01-01)",
                     },
                     "before_date": {
                         "type": "string",
-                        "description": "Filter emails before this date (ISO format: 2024-12-31)"
+                        "description": "Filter emails before this date (ISO format: 2024-12-31)",
                     },
                     "from_email": {
                         "type": "string",
-                        "description": "Filter by sender email"
+                        "description": "Filter by sender email",
                     },
                     "to_email": {
                         "type": "string",
-                        "description": "Filter by recipient email"
+                        "description": "Filter by recipient email",
                     },
                     "subject": {
                         "type": "string",
-                        "description": "Filter by subject keywords"
+                        "description": "Filter by subject keywords",
                     },
                     "has_attachment": {
                         "type": "boolean",
-                        "description": "Filter emails with attachments"
+                        "description": "Filter emails with attachments",
                     },
                     "is_unread": {
                         "type": "boolean",
-                        "description": "Filter unread emails only"
-                    }
-                }
-            }
+                        "description": "Filter unread emails only",
+                    },
+                },
+            },
         ),
-
         # Email: Get Email Details
         Tool(
             name="get_email",
@@ -465,15 +443,11 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "email_id": {
-                        "type": "string",
-                        "description": "Email message ID"
-                    }
+                    "email_id": {"type": "string", "description": "Email message ID"}
                 },
-                "required": ["email_id"]
-            }
+                "required": ["email_id"],
+            },
         ),
-
         # Email: Send Email (Manual)
         Tool(
             name="send_email",
@@ -487,36 +461,26 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "to": {
-                        "type": "string",
-                        "description": "Recipient email address"
-                    },
-                    "subject": {
-                        "type": "string",
-                        "description": "Email subject"
-                    },
-                    "body": {
-                        "type": "string",
-                        "description": "Email body"
-                    },
+                    "to": {"type": "string", "description": "Recipient email address"},
+                    "subject": {"type": "string", "description": "Email subject"},
+                    "body": {"type": "string", "description": "Email body"},
                     "cc": {
                         "type": "string",
-                        "description": "CC recipients (comma-separated)"
+                        "description": "CC recipients (comma-separated)",
                     },
                     "bcc": {
                         "type": "string",
-                        "description": "BCC recipients (comma-separated)"
+                        "description": "BCC recipients (comma-separated)",
                     },
                     "html": {
                         "type": "boolean",
                         "description": "Whether body is HTML",
-                        "default": False
-                    }
+                        "default": False,
+                    },
                 },
-                "required": ["to", "subject", "body"]
-            }
+                "required": ["to", "subject", "body"],
+            },
         ),
-
         # INTELLIGENT AGENT: Compose and Send Email
         Tool(
             name="compose_and_send_email",
@@ -541,25 +505,24 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "request": {
                         "type": "string",
-                        "description": "Natural language email request (e.g., 'Send thank you email to interviewer@company.com')"
+                        "description": "Natural language email request (e.g., 'Send thank you email to interviewer@company.com')",
                     },
                     "to": {
                         "type": "string",
-                        "description": "Recipient email (optional if mentioned in request)"
+                        "description": "Recipient email (optional if mentioned in request)",
                     },
                     "subject": {
                         "type": "string",
-                        "description": "Email subject (optional, will be generated if not provided)"
+                        "description": "Email subject (optional, will be generated if not provided)",
                     },
                     "additional_context": {
                         "type": "string",
-                        "description": "Additional context to include in email"
-                    }
+                        "description": "Additional context to include in email",
+                    },
                 },
-                "required": ["request"]
-            }
+                "required": ["request"],
+            },
         ),
-
         # INTELLIGENT AGENT: Draft Email (Preview Only)
         Tool(
             name="draft_email",
@@ -578,25 +541,24 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "request": {
                         "type": "string",
-                        "description": "Natural language email request"
+                        "description": "Natural language email request",
                     },
                     "to": {
                         "type": "string",
-                        "description": "Recipient email (optional)"
+                        "description": "Recipient email (optional)",
                     },
                     "subject": {
                         "type": "string",
-                        "description": "Email subject (optional)"
+                        "description": "Email subject (optional)",
                     },
                     "additional_context": {
                         "type": "string",
-                        "description": "Additional context"
-                    }
+                        "description": "Additional context",
+                    },
                 },
-                "required": ["request"]
-            }
+                "required": ["request"],
+            },
         ),
-
         # Email: Reply to Email
         Tool(
             name="reply_to_email",
@@ -613,21 +575,18 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "email_id": {
                         "type": "string",
-                        "description": "ID of email to reply to"
+                        "description": "ID of email to reply to",
                     },
-                    "body": {
-                        "type": "string",
-                        "description": "Reply body"
-                    },
+                    "body": {"type": "string", "description": "Reply body"},
                     "html": {
                         "type": "boolean",
                         "description": "Whether body is HTML",
-                        "default": False
-                    }
+                        "default": False,
+                    },
                 },
-                "required": ["email_id", "body"]
-            }
-        )
+                "required": ["email_id", "body"],
+            },
+        ),
     ]
 
     logger.info(f"Listed {len(tools)} tools")
@@ -648,8 +607,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             force_provider = arguments.get("force_provider")
 
             response = await llm_manager.generate(
-                prompt=prompt,
-                force_provider=force_provider
+                prompt=prompt, force_provider=force_provider
             )
 
             result = {
@@ -658,27 +616,20 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 "response": response.content,
                 "usage": response.usage,
                 "cost": response.cost,
-                "latency": response.latency
+                "latency": response.latency,
             }
 
-            return [TextContent(
-                type="text",
-                text=json.dumps(result, indent=2)
-            )]
+            return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # LLM Health Check
         elif name == "llm_health":
             health = await llm_manager.health_check()
 
-            result = {
-                "success": True,
-                "health": health
-            }
+            result = {"success": True, "health": health}
 
-            return [TextContent(
-                type="text",
-                text=json.dumps(result, indent=2, default=str)
-            )]
+            return [
+                TextContent(type="text", text=json.dumps(result, indent=2, default=str))
+            ]
 
         # AI Assistant
         elif name == "ai_assistant":
@@ -693,45 +644,39 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 prompt = task
 
             response = await llm_manager.generate(
-                prompt=prompt,
-                system_prompt=system_prompt
+                prompt=prompt, system_prompt=system_prompt
             )
 
             result = {
                 "success": True,
                 "response": response.content,
                 "provider": response.provider,
-                "cost": response.cost
+                "cost": response.cost,
             }
 
-            return [TextContent(
-                type="text",
-                text=json.dumps(result, indent=2)
-            )]
+            return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Show Configuration
         elif name == "show_config":
             llm_config = config.get_llm_config()
 
             enabled_providers = [
-                p['name'] for p in llm_config.get('providers', [])
-                if p.get('enabled', True)
+                p["name"]
+                for p in llm_config.get("providers", [])
+                if p.get("enabled", True)
             ]
 
             result = {
                 "success": True,
                 "configuration": {
                     "llm_providers": enabled_providers,
-                    "circuit_breaker": llm_config.get('circuit_breaker', {}),
-                    "rate_limit": llm_config.get('rate_limit', {}),
-                    "environment": config.get('environment', 'production')
-                }
+                    "circuit_breaker": llm_config.get("circuit_breaker", {}),
+                    "rate_limit": llm_config.get("rate_limit", {}),
+                    "environment": config.get("environment", "production"),
+                },
             }
 
-            return [TextContent(
-                type="text",
-                text=json.dumps(result, indent=2)
-            )]
+            return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Create Calendar Event
         elif name == "create_calendar_event":
@@ -765,23 +710,17 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     description=description,
                     location=location,
                     reminders=reminders,
-                    timezone=timezone
+                    timezone=timezone,
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
                 result = {
                     "success": False,
-                    "error": f"Failed to parse times or create event: {str(e)}"
+                    "error": f"Failed to parse times or create event: {str(e)}",
                 }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Get Calendar Events
         elif name == "get_calendar_events":
@@ -797,7 +736,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 time_max = None
 
                 if time_min_str:
-                    if time_min_str.lower() in ['now', 'today']:
+                    if time_min_str.lower() in ["now", "today"]:
                         time_min = datetime.now(pytz.UTC)
                     else:
                         time_min = parser.parse(time_min_str)
@@ -805,10 +744,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                             time_min = pytz.UTC.localize(time_min)
 
                 if time_max_str:
-                    if time_max_str.lower() == 'end_of_day':
-                        time_max = datetime.now(pytz.UTC).replace(hour=23, minute=59, second=59)
-                    elif time_max_str.lower() == 'end_of_week':
+                    if time_max_str.lower() == "end_of_day":
+                        time_max = datetime.now(pytz.UTC).replace(
+                            hour=23, minute=59, second=59
+                        )
+                    elif time_max_str.lower() == "end_of_week":
                         from datetime import timedelta
+
                         time_max = datetime.now(pytz.UTC) + timedelta(days=7)
                     else:
                         time_max = parser.parse(time_max_str)
@@ -816,25 +758,18 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                             time_max = pytz.UTC.localize(time_max)
 
                 result = calendar_adapter.get_events(
-                    time_min=time_min,
-                    time_max=time_max,
-                    max_results=max_results
+                    time_min=time_min, time_max=time_max, max_results=max_results
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2, default=str)
-                )]
+                return [
+                    TextContent(
+                        type="text", text=json.dumps(result, indent=2, default=str)
+                    )
+                ]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to get events: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Failed to get events: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Update Calendar Event
         elif name == "update_calendar_event":
@@ -868,23 +803,17 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     start_time=start_time,
                     end_time=end_time,
                     description=description,
-                    reminders=reminders
+                    reminders=reminders,
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
                 result = {
                     "success": False,
-                    "error": f"Failed to update event: {str(e)}"
+                    "error": f"Failed to update event: {str(e)}",
                 }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # AGENT: Book Calendar Time
         elif name == "book_calendar_time":
@@ -893,24 +822,14 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
             try:
                 result = await calendar_agent.book_time(
-                    request=request,
-                    timezone=timezone
+                    request=request, timezone=timezone
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Agent failed: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Agent failed: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # AGENT: Find Free Time
         elif name == "find_free_time":
@@ -932,28 +851,25 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 else:
                     search_date = date_parser.parse(date_str)
                     if search_date.tzinfo is None:
-                        search_date = pytz.timezone("America/Los_Angeles").localize(search_date)
+                        search_date = pytz.timezone("America/Los_Angeles").localize(
+                            search_date
+                        )
 
                 result = await calendar_agent.find_free_slots(
                     date=search_date,
                     duration_minutes=duration_minutes,
-                    between_hours=tuple(between_hours)
+                    between_hours=tuple(between_hours),
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2, default=str)
-                )]
+                return [
+                    TextContent(
+                        type="text", text=json.dumps(result, indent=2, default=str)
+                    )
+                ]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Agent failed: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Agent failed: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # EMAIL TOOLS
 
@@ -969,23 +885,21 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     to_email=arguments.get("to_email"),
                     subject=arguments.get("subject"),
                     has_attachment=arguments.get("has_attachment"),
-                    is_unread=arguments.get("is_unread")
+                    is_unread=arguments.get("is_unread"),
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2, default=str)
-                )]
+                return [
+                    TextContent(
+                        type="text", text=json.dumps(result, indent=2, default=str)
+                    )
+                ]
 
             except Exception as e:
                 result = {
                     "success": False,
-                    "error": f"Failed to search emails: {str(e)}"
+                    "error": f"Failed to search emails: {str(e)}",
                 }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Get Email
         elif name == "get_email":
@@ -993,20 +907,15 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 email_id = arguments.get("email_id")
                 result = gmail_adapter.get_email(email_id)
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2, default=str)
-                )]
+                return [
+                    TextContent(
+                        type="text", text=json.dumps(result, indent=2, default=str)
+                    )
+                ]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to get email: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Failed to get email: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Send Email (Manual)
         elif name == "send_email":
@@ -1017,23 +926,14 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     body=arguments.get("body"),
                     cc=arguments.get("cc"),
                     bcc=arguments.get("bcc"),
-                    html=arguments.get("html", False)
+                    html=arguments.get("html", False),
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to send email: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Failed to send email: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # AGENT: Compose and Send Email
         elif name == "compose_and_send_email":
@@ -1047,23 +947,14 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     request=request,
                     to=to,
                     subject=subject,
-                    additional_context=additional_context
+                    additional_context=additional_context,
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Email agent failed: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Email agent failed: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # AGENT: Draft Email (Preview Only)
         elif name == "draft_email":
@@ -1077,23 +968,14 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     request=request,
                     to=to,
                     subject=subject,
-                    additional_context=additional_context
+                    additional_context=additional_context,
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Email agent failed: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Email agent failed: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Reply to Email
         elif name == "reply_to_email":
@@ -1103,51 +985,27 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 html = arguments.get("html", False)
 
                 result = gmail_adapter.reply_to_email(
-                    email_id=email_id,
-                    body=body,
-                    html=html
+                    email_id=email_id, body=body, html=html
                 )
 
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
             except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to reply: {str(e)}"
-                }
-                return [TextContent(
-                    type="text",
-                    text=json.dumps(result, indent=2)
-                )]
+                result = {"success": False, "error": f"Failed to reply: {str(e)}"}
+                return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
         # Unknown tool
         else:
-            result = {
-                "success": False,
-                "error": f"Unknown tool: {name}"
-            }
+            result = {"success": False, "error": f"Unknown tool: {name}"}
 
-            return [TextContent(
-                type="text",
-                text=json.dumps(result, indent=2)
-            )]
+            return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
     except Exception as e:
         logger.error(f"Tool execution failed: {e}", tool=name, error=str(e))
 
-        result = {
-            "success": False,
-            "error": str(e),
-            "tool": name
-        }
+        result = {"success": False, "error": str(e), "tool": name}
 
-        return [TextContent(
-            type="text",
-            text=json.dumps(result, indent=2)
-        )]
+        return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
 
 async def main():
@@ -1169,9 +1027,7 @@ async def main():
     # Run server
     async with stdio_server() as (read_stream, write_stream):
         await server.run(
-            read_stream,
-            write_stream,
-            server.create_initialization_options()
+            read_stream, write_stream, server.create_initialization_options()
         )
 
 
@@ -1183,5 +1039,6 @@ if __name__ == "__main__":
     except Exception as e:
         logger.error(f"Server error: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

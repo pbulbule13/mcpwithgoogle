@@ -10,6 +10,7 @@ from enum import Enum
 
 class EventStatus(str, Enum):
     """Calendar event status"""
+
     CONFIRMED = "confirmed"
     TENTATIVE = "tentative"
     CANCELLED = "cancelled"
@@ -17,6 +18,7 @@ class EventStatus(str, Enum):
 
 class EventType(str, Enum):
     """Calendar event types"""
+
     MEETING = "meeting"
     FOCUS_TIME = "focus_time"
     REMINDER = "reminder"
@@ -28,12 +30,14 @@ class EventType(str, Enum):
 
 class ReminderType(str, Enum):
     """Reminder types"""
+
     EMAIL = "email"
     POPUP = "popup"
 
 
 class Attendee(BaseModel):
     """Event attendee"""
+
     email: EmailStr
     display_name: Optional[str] = None
     response_status: str = "needsAction"  # accepted, declined, tentative, needsAction
@@ -43,12 +47,14 @@ class Attendee(BaseModel):
 
 class EventReminder(BaseModel):
     """Event reminder"""
+
     method: ReminderType
     minutes: int = Field(..., ge=0, description="Minutes before event")
 
 
 class CalendarEvent(BaseModel):
     """Calendar event data model"""
+
     id: Optional[str] = None
     calendar_id: str = "primary"
     summary: str = Field(..., description="Event title")
@@ -69,6 +75,7 @@ class CalendarEvent(BaseModel):
 
 class CalendarEventFilter(BaseModel):
     """Filter for querying calendar events"""
+
     calendar_id: str = "primary"
     time_min: Optional[datetime] = None
     time_max: Optional[datetime] = None
@@ -80,6 +87,7 @@ class CalendarEventFilter(BaseModel):
 
 class CalendarSummary(BaseModel):
     """Calendar summary"""
+
     calendar_id: str
     total_events: int
     by_type: Dict[str, int]
@@ -92,6 +100,7 @@ class CalendarSummary(BaseModel):
 
 class MeetingConflict(BaseModel):
     """Meeting conflict detection"""
+
     event1_id: str
     event2_id: str
     event1_summary: str

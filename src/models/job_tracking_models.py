@@ -10,6 +10,7 @@ from enum import Enum
 
 class ApplicationStatus(str, Enum):
     """Job application status"""
+
     APPLIED = "applied"
     PHONE_SCREEN = "phone_screen"
     INTERVIEW_SCHEDULED = "interview_scheduled"
@@ -22,6 +23,7 @@ class ApplicationStatus(str, Enum):
 
 class JobApplicationPriority(str, Enum):
     """Application priority"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -29,6 +31,7 @@ class JobApplicationPriority(str, Enum):
 
 class InterviewType(str, Enum):
     """Interview types"""
+
     PHONE = "phone"
     VIDEO = "video"
     ONSITE = "onsite"
@@ -39,6 +42,7 @@ class InterviewType(str, Enum):
 
 class JobApplication(BaseModel):
     """Job application tracking"""
+
     id: Optional[str] = None
     company_name: str = Field(..., description="Company name")
     position_title: str = Field(..., description="Job title")
@@ -82,6 +86,7 @@ class JobApplication(BaseModel):
 
 class Interview(BaseModel):
     """Interview details"""
+
     id: Optional[str] = None
     application_id: str
     interview_type: InterviewType
@@ -99,6 +104,7 @@ class Interview(BaseModel):
 
 class JobApplicationSummary(BaseModel):
     """Summary of job applications"""
+
     total_applications: int
     by_status: Dict[str, int]
     by_priority: Dict[str, int]
@@ -114,6 +120,7 @@ class JobApplicationSummary(BaseModel):
 
 class JobApplicationFilter(BaseModel):
     """Filter for job applications"""
+
     status: Optional[ApplicationStatus] = None
     priority: Optional[JobApplicationPriority] = None
     company_name: Optional[str] = None

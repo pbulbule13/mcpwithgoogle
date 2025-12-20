@@ -14,8 +14,9 @@ logger = structlog.get_logger(__name__)
 
 class CircuitState(Enum):
     """Circuit breaker states"""
+
     CLOSED = "closed"  # Normal operation
-    OPEN = "open"      # Blocking requests
+    OPEN = "open"  # Blocking requests
     HALF_OPEN = "half_open"  # Testing recovery
 
 
@@ -40,7 +41,7 @@ class CircuitBreaker:
         failure_threshold: int = 5,
         timeout: int = 60,
         recovery_threshold: int = 3,
-        name: str = "circuit"
+        name: str = "circuit",
     ):
         """
         Args:
@@ -65,7 +66,7 @@ class CircuitBreaker:
             circuit=name,
             failure_threshold=failure_threshold,
             timeout=timeout,
-            recovery_threshold=recovery_threshold
+            recovery_threshold=recovery_threshold,
         )
 
     def can_proceed(self) -> bool:
@@ -99,7 +100,7 @@ class CircuitBreaker:
                 f"Circuit '{self.name}' success in half-open",
                 circuit=self.name,
                 success_count=self.success_count,
-                recovery_threshold=self.recovery_threshold
+                recovery_threshold=self.recovery_threshold,
             )
 
             if self.success_count >= self.recovery_threshold:
@@ -119,7 +120,7 @@ class CircuitBreaker:
                 f"Circuit '{self.name}' failure",
                 circuit=self.name,
                 failure_count=self.failure_count,
-                threshold=self.failure_threshold
+                threshold=self.failure_threshold,
             )
 
             if self.failure_count >= self.failure_threshold:
@@ -129,7 +130,7 @@ class CircuitBreaker:
             # Any failure in half-open goes back to open
             logger.warning(
                 f"Circuit '{self.name}' failure in half-open, reopening",
-                circuit=self.name
+                circuit=self.name,
             )
             self._transition_to_open()
 
@@ -147,7 +148,7 @@ class CircuitBreaker:
             f"Circuit '{self.name}' opening",
             circuit=self.name,
             failure_count=self.failure_count,
-            threshold=self.failure_threshold
+            threshold=self.failure_threshold,
         )
 
         self.state = CircuitState.OPEN
@@ -156,10 +157,7 @@ class CircuitBreaker:
 
     def _transition_to_half_open(self):
         """Transition to HALF_OPEN state"""
-        logger.info(
-            f"Circuit '{self.name}' entering half-open",
-            circuit=self.name
-        )
+        logger.info(f"Circuit '{self.name}' entering half-open", circuit=self.name)
 
         self.state = CircuitState.HALF_OPEN
         self.failure_count = 0
@@ -170,7 +168,7 @@ class CircuitBreaker:
         logger.info(
             f"Circuit '{self.name}' closing (recovered)",
             circuit=self.name,
-            success_count=self.success_count
+            success_count=self.success_count,
         )
 
         self.state = CircuitState.CLOSED
@@ -199,17 +197,16 @@ class CircuitBreaker:
             "success_count": self.success_count,
             "failure_threshold": self.failure_threshold,
             "recovery_threshold": self.recovery_threshold,
-            "last_failure_time": self.last_failure_time.isoformat() if self.last_failure_time else None,
+            "last_failure_time": (
+                self.last_failure_time.isoformat() if self.last_failure_time else None
+            ),
             "opened_at": self.opened_at.isoformat() if self.opened_at else None,
-            "timeout": self.timeout
+            "timeout": self.timeout,
         }
 
     def reset(self):
         """Manually reset circuit breaker to closed state"""
-        logger.info(
-            f"Circuit '{self.name}' manually reset",
-            circuit=self.name
-        )
+        logger.info(f"Circuit '{self.name}' manually reset", circuit=self.name)
 
         self.state = CircuitState.CLOSED
         self.failure_count = 0

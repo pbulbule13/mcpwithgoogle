@@ -35,11 +35,15 @@ class Config(BaseSettings):
 
     # LLM Providers
     euron_api_key: Optional[str] = Field(None, env="EURON_API_KEY")
-    euron_api_base: str = Field("https://api.euron.one/api/v1/euri", env="EURON_API_BASE")
+    euron_api_base: str = Field(
+        "https://api.euron.one/api/v1/euri", env="EURON_API_BASE"
+    )
     euron_model: str = Field("gpt-4.1-nano", env="EURON_MODEL")
 
     deepseek_api_key: Optional[str] = Field(None, env="DEEPSEEK_API_KEY")
-    deepseek_api_base: str = Field("https://api.deepseek.com/v1", env="DEEPSEEK_API_BASE")
+    deepseek_api_base: str = Field(
+        "https://api.deepseek.com/v1", env="DEEPSEEK_API_BASE"
+    )
     deepseek_model: str = Field("deepseek-chat", env="DEEPSEEK_MODEL")
 
     gemini_api_key: Optional[str] = Field(None, env="GEMINI_API_KEY")
@@ -50,13 +54,14 @@ class Config(BaseSettings):
 
     # Application settings
     email_summary_recipient: str = Field(..., env="EMAIL_SUMMARY_RECIPIENT")
-    email_summary_timezone: str = Field("America/New_York", env="EMAIL_SUMMARY_TIMEZONE")
+    email_summary_timezone: str = Field(
+        "America/New_York", env="EMAIL_SUMMARY_TIMEZONE"
+    )
     calendar_timezone: str = Field("America/New_York", env="CALENDAR_TIMEZONE")
 
     # Database
     database_url: str = Field(
-        "sqlite+aiosqlite:///./data/enhanced_mcp.db",
-        env="DATABASE_URL"
+        "sqlite+aiosqlite:///./data/enhanced_mcp.db", env="DATABASE_URL"
     )
 
     # Logging
@@ -99,7 +104,7 @@ class ConfigLoader:
         # Load YAML config
         if self.config_path.exists():
             try:
-                with open(self.config_path, 'r') as f:
+                with open(self.config_path, "r") as f:
                     raw_config = f.read()
 
                 # Substitute environment variables in YAML
@@ -107,22 +112,19 @@ class ConfigLoader:
 
                 self._yaml_config = yaml.safe_load(raw_config) or {}
 
-                logger.info(
-                    "Loaded YAML configuration",
-                    path=str(self.config_path)
-                )
+                logger.info("Loaded YAML configuration", path=str(self.config_path))
 
             except Exception as e:
                 logger.error(
                     "Failed to load YAML configuration",
                     error=str(e),
-                    path=str(self.config_path)
+                    path=str(self.config_path),
                 )
                 self._yaml_config = {}
         else:
             logger.warning(
                 "Config file not found, using environment variables only",
-                path=str(self.config_path)
+                path=str(self.config_path),
             )
 
         # Load environment config
@@ -131,10 +133,7 @@ class ConfigLoader:
             logger.info("Loaded environment configuration")
 
         except Exception as e:
-            logger.error(
-                "Failed to load environment configuration",
-                error=str(e)
-            )
+            logger.error("Failed to load environment configuration", error=str(e))
             raise
 
     def _substitute_env_vars(self, content: str) -> str:
@@ -148,8 +147,7 @@ class ConfigLoader:
             return template.safe_substitute(env_dict)
         except Exception as e:
             logger.warning(
-                "Failed to substitute some environment variables",
-                error=str(e)
+                "Failed to substitute some environment variables", error=str(e)
             )
             return content
 
@@ -172,7 +170,7 @@ class ConfigLoader:
 
         # Try YAML config (support dot notation)
         value = self._yaml_config
-        for part in key.split('.'):
+        for part in key.split("."):
             if isinstance(value, dict) and part in value:
                 value = value[part]
             else:

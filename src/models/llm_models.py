@@ -10,6 +10,7 @@ from enum import Enum
 
 class LLMProvider(str, Enum):
     """Supported LLM providers"""
+
     EURI = "euri"
     DEEPSEEK = "deepseek"
     GEMINI = "gemini"
@@ -18,6 +19,7 @@ class LLMProvider(str, Enum):
 
 class LLMRequest(BaseModel):
     """LLM generation request"""
+
     prompt: str = Field(..., description="User prompt")
     system_prompt: Optional[str] = Field(None, description="System prompt")
     temperature: float = Field(0.7, ge=0.0, le=2.0)
@@ -28,6 +30,7 @@ class LLMRequest(BaseModel):
 
 class LLMResponse(BaseModel):
     """LLM generation response"""
+
     provider: str = Field(..., description="Provider used")
     content: str = Field(..., description="Generated content")
     usage: Dict[str, int] = Field(..., description="Token usage")
@@ -39,6 +42,7 @@ class LLMResponse(BaseModel):
 
 class ProviderHealth(BaseModel):
     """Provider health status"""
+
     provider: str
     status: str
     success_rate: float
@@ -53,6 +57,7 @@ class ProviderHealth(BaseModel):
 
 class LLMUsageMetrics(BaseModel):
     """Aggregated LLM usage metrics"""
+
     total_requests: int
     total_calls: int
     successful_calls: int

@@ -35,7 +35,7 @@ class EmailAgent:
         request: str,
         to: Optional[str] = None,
         subject: Optional[str] = None,
-        additional_context: Optional[str] = None
+        additional_context: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Compose and send email from natural language request
@@ -61,7 +61,7 @@ class EmailAgent:
                 return {
                     "success": False,
                     "error": "Could not understand email request",
-                    "suggestion": "Please specify recipient, purpose, and key points"
+                    "suggestion": "Please specify recipient, purpose, and key points",
                 }
 
             # Step 2: Validate recipient email
@@ -70,7 +70,7 @@ class EmailAgent:
                 return {
                     "success": False,
                     "error": f"Invalid or missing recipient email: {recipient}",
-                    "suggestion": "Please provide a valid email address"
+                    "suggestion": "Please provide a valid email address",
                 }
 
             # Step 3: Compose email body using LLM
@@ -79,21 +79,17 @@ class EmailAgent:
                 key_points=email_details.get("key_points", []),
                 tone=email_details.get("tone", "professional"),
                 recipient_name=email_details.get("recipient_name"),
-                additional_context=additional_context
+                additional_context=additional_context,
             )
 
             if not email_body:
-                return {
-                    "success": False,
-                    "error": "Failed to compose email body"
-                }
+                return {"success": False, "error": "Failed to compose email body"}
 
             # Step 4: Generate subject if not provided
             email_subject = email_details.get("subject")
             if not email_subject:
                 email_subject = await self._generate_subject(
-                    email_details.get("purpose"),
-                    email_body[:200]
+                    email_details.get("purpose"), email_body[:200]
                 )
 
             # Step 5: Send email
@@ -102,14 +98,12 @@ class EmailAgent:
                 subject=email_subject,
                 body=email_body,
                 cc=email_details.get("cc"),
-                html=False
+                html=False,
             )
 
             if result.get("success"):
                 logger.info(
-                    f"Email sent successfully",
-                    to=recipient,
-                    subject=email_subject
+                    "Email sent successfully", to=recipient, subject=email_subject
                 )
 
                 return {
@@ -119,27 +113,28 @@ class EmailAgent:
                     "to": recipient,
                     "subject": email_subject,
                     "body": email_body,
-                    "preview": email_body[:200] + "..." if len(email_body) > 200 else email_body
+                    "preview": (
+                        email_body[:200] + "..."
+                        if len(email_body) > 200
+                        else email_body
+                    ),
                 }
             else:
                 return {
                     "success": False,
-                    "error": result.get("error", "Failed to send email")
+                    "error": result.get("error", "Failed to send email"),
                 }
 
         except Exception as e:
             logger.error(f"Email composition failed: {e}")
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     async def draft_email(
         self,
         request: str,
         to: Optional[str] = None,
         subject: Optional[str] = None,
-        additional_context: Optional[str] = None
+        additional_context: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Draft an email without sending (preview only)
@@ -162,10 +157,7 @@ class EmailAgent:
             )
 
             if not email_details.get("success"):
-                return {
-                    "success": False,
-                    "error": "Could not understand email request"
-                }
+                return {"success": False, "error": "Could not understand email request"}
 
             # Compose email body
             email_body = await self._compose_email_body(
@@ -173,15 +165,14 @@ class EmailAgent:
                 key_points=email_details.get("key_points", []),
                 tone=email_details.get("tone", "professional"),
                 recipient_name=email_details.get("recipient_name"),
-                additional_context=additional_context
+                additional_context=additional_context,
             )
 
             # Generate subject if needed
             email_subject = email_details.get("subject")
             if not email_subject:
                 email_subject = await self._generate_subject(
-                    email_details.get("purpose"),
-                    email_body[:200]
+                    email_details.get("purpose"), email_body[:200]
                 )
 
             return {
@@ -192,24 +183,21 @@ class EmailAgent:
                     "body": email_body,
                     "cc": email_details.get("cc"),
                     "tone": email_details.get("tone"),
-                    "purpose": email_details.get("purpose")
+                    "purpose": email_details.get("purpose"),
                 },
-                "message": "✅ Email draft ready for review"
+                "message": "✅ Email draft ready for review",
             }
 
         except Exception as e:
             logger.error(f"Email drafting failed: {e}")
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     async def _extract_email_details(
         self,
         request: str,
         to: Optional[str] = None,
         subject: Optional[str] = None,
-        additional_context: Optional[str] = None
+        additional_context: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Use LLM to extract email details from natural language
@@ -285,6 +273,7 @@ Return ONLY the JSON object, nothing else.
 
             # Parse JSON from response
             import json
+
             content = response.content.strip()
 
             # Handle markdown code blocks
@@ -314,7 +303,7 @@ Return ONLY the JSON object, nothing else.
         key_points: List[str],
         tone: str = "professional",
         recipient_name: Optional[str] = None,
-        additional_context: Optional[str] = None
+        additional_context: Optional[str] = None,
     ) -> str:
         """
         Compose email body using LLM
@@ -415,5 +404,5 @@ Return ONLY the subject line (5-10 words), no quotes, no explanation.
         Returns:
             True if valid, False otherwise
         """
-        pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
         return bool(re.match(pattern, email))

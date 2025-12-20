@@ -22,7 +22,7 @@ from tenacity import (
     retry,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type
+    retry_if_exception_type,
 )
 
 # LLM Client imports
@@ -35,7 +35,7 @@ from ..models.llm_models import (
     LLMResponse,
     LLMProvider,
     ProviderHealth,
-    LLMUsageMetrics
+    LLMUsageMetrics,
 )
 from .circuit_breaker import CircuitBreaker
 from .rate_limiter import RateLimiter
@@ -45,6 +45,7 @@ logger = structlog.get_logger(__name__)
 
 class ProviderStatus(Enum):
     """Provider availability status"""
+
     HEALTHY = "healthy"
     DEGRADED = "degraded"
     FAILED = "failed"
@@ -59,7 +60,7 @@ class LLMProviderClient:
         name: str,
         config: Dict[str, Any],
         circuit_breaker: CircuitBreaker,
-        rate_limiter: RateLimiter
+        rate_limiter: RateLimiter,
     ):
         self.name = name
         self.config = config
@@ -82,15 +83,17 @@ class LLMProviderClient:
             if self.name == "euron":
                 self.client = openai.AsyncOpenAI(
                     api_key=self.config["api_key"],
-                    base_url=self.config.get("api_base", "https://api.euron.one/api/v1/euri"),
-                    timeout=self.config.get("timeout", 30)
+                    base_url=self.config.get(
+                        "api_base", "https://api.euron.one/api/v1/euri"
+                    ),
+                    timeout=self.config.get("timeout", 30),
                 )
 
             elif self.name == "deepseek":
                 self.client = openai.AsyncOpenAI(
                     api_key=self.config["api_key"],
                     base_url=self.config.get("api_base", "https://api.deepseek.com/v1"),
-                    timeout=self.config.get("timeout", 30)
+                    timeout=self.config.get("timeout", 30),
                 )
 
             elif self.name == "gemini":
@@ -102,7 +105,7 @@ class LLMProviderClient:
             elif self.name == "claude":
                 self.client = anthropic.AsyncAnthropic(
                     api_key=self.config["api_key"],
-                    timeout=self.config.get("timeout", 30)
+                    timeout=self.config.get("timeout", 30),
                 )
 
             logger.info(f"Initialized {self.name} client", provider=self.name)
@@ -111,16 +114,13 @@ class LLMProviderClient:
             logger.error(
                 f"Failed to initialize {self.name} client",
                 provider=self.name,
-                error=str(e)
+                error=str(e),
             )
             self.status = ProviderStatus.FAILED
             raise
 
     async def generate(
-        self,
-        prompt: str,
-        system_prompt: Optional[str] = None,
-        **kwargs
+        self, prompt: str, system_prompt: Optional[str] = None, **kwargs
     ) -> LLMResponse:
         """
         Generate completion from this provider
@@ -135,18 +135,12 @@ class LLMProviderClient:
         """
         # Check circuit breaker
         if not self.circuit_breaker.can_proceed():
-            logger.warning(
-                f"Circuit breaker open for {self.name}",
-                provider=self.name
-            )
+            logger.warning(f"Circuit breaker open for {self.name}", provider=self.name)
             raise Exception(f"Circuit breaker open for {self.name}")
 
         # Check rate limit
         if not await self.rate_limiter.acquire():
-            logger.warning(
-                f"Rate limit exceeded for {self.name}",
-                provider=self.name
-            )
+            logger.warning(f"Rate limit exceeded for {self.name}", provider=self.name)
             raise Exception(f"Rate limit exceeded for {self.name}")
 
         start_time = time.time()
@@ -160,14 +154,10 @@ class LLMProviderClient:
                 )
 
             elif self.name == "gemini":
-                response = await self._generate_gemini(
-                    prompt, system_prompt, **kwargs
-                )
+                response = await self._generate_gemini(prompt, system_prompt, **kwargs)
 
             elif self.name == "claude":
-                response = await self._generate_claude(
-                    prompt, system_prompt, **kwargs
-                )
+                response = await self._generate_claude(prompt, system_prompt, **kwargs)
 
             else:
                 raise ValueError(f"Unknown provider: {self.name}")
@@ -185,7 +175,7 @@ class LLMProviderClient:
                 f"Successfully generated from {self.name}",
                 provider=self.name,
                 latency=f"{latency:.2f}s",
-                tokens=response.usage.total_tokens
+                tokens=response.usage.total_tokens,
             )
 
             return response
@@ -205,16 +195,13 @@ class LLMProviderClient:
                 f"Failed to generate from {self.name}",
                 provider=self.name,
                 error=str(e),
-                status=self.status.value
+                status=self.status.value,
             )
 
             raise
 
     async def _generate_openai_compatible(
-        self,
-        prompt: str,
-        system_prompt: Optional[str],
-        **kwargs
+        self, prompt: str, system_prompt: Optional[str], **kwargs
     ) -> LLMResponse:
         """Generate using OpenAI-compatible API (Euron, Deepseek)"""
         messages = []
@@ -229,14 +216,18 @@ class LLMProviderClient:
             messages=messages,
             temperature=kwargs.get("temperature", 0.7),
             max_tokens=kwargs.get("max_tokens", 2000),
-            **{k: v for k, v in kwargs.items() if k not in ["temperature", "max_tokens"]}
+            **{
+                k: v
+                for k, v in kwargs.items()
+                if k not in ["temperature", "max_tokens"]
+            },
         )
 
         content = response.choices[0].message.content
         usage = {
             "prompt_tokens": response.usage.prompt_tokens,
             "completion_tokens": response.usage.completion_tokens,
-            "total_tokens": response.usage.total_tokens
+            "total_tokens": response.usage.total_tokens,
         }
 
         # Estimate cost (placeholder - adjust based on actual pricing)
@@ -249,14 +240,11 @@ class LLMProviderClient:
             usage=usage,
             cost=cost,
             latency=0,  # Will be set by caller
-            model=self.config.get("model", "default")
+            model=self.config.get("model", "default"),
         )
 
     async def _generate_gemini(
-        self,
-        prompt: str,
-        system_prompt: Optional[str],
-        **kwargs
+        self, prompt: str, system_prompt: Optional[str], **kwargs
     ) -> LLMResponse:
         """Generate using Google Gemini API"""
         full_prompt = prompt
@@ -272,15 +260,15 @@ class LLMProviderClient:
                 generation_config={
                     "temperature": kwargs.get("temperature", 0.7),
                     "max_output_tokens": kwargs.get("max_tokens", 2000),
-                }
-            )
+                },
+            ),
         )
 
         content = response.text
         usage = {
             "prompt_tokens": 0,  # Gemini doesn't provide token counts
             "completion_tokens": 0,
-            "total_tokens": len(content.split())  # Rough estimate
+            "total_tokens": len(content.split()),  # Rough estimate
         }
 
         cost = self._estimate_cost(usage["total_tokens"])
@@ -292,14 +280,11 @@ class LLMProviderClient:
             usage=usage,
             cost=cost,
             latency=0,
-            model=self.config.get("model", "gemini-pro")
+            model=self.config.get("model", "gemini-pro"),
         )
 
     async def _generate_claude(
-        self,
-        prompt: str,
-        system_prompt: Optional[str],
-        **kwargs
+        self, prompt: str, system_prompt: Optional[str], **kwargs
     ) -> LLMResponse:
         """Generate using Anthropic Claude API"""
         response = await self.client.messages.create(
@@ -307,14 +292,14 @@ class LLMProviderClient:
             system=system_prompt or "",
             messages=[{"role": "user", "content": prompt}],
             temperature=kwargs.get("temperature", 0.7),
-            max_tokens=kwargs.get("max_tokens", 2000)
+            max_tokens=kwargs.get("max_tokens", 2000),
         )
 
         content = response.content[0].text
         usage = {
             "prompt_tokens": response.usage.input_tokens,
             "completion_tokens": response.usage.output_tokens,
-            "total_tokens": response.usage.input_tokens + response.usage.output_tokens
+            "total_tokens": response.usage.input_tokens + response.usage.output_tokens,
         }
 
         cost = self._estimate_cost(usage["total_tokens"])
@@ -326,7 +311,7 @@ class LLMProviderClient:
             usage=usage,
             cost=cost,
             latency=0,
-            model=self.config.get("model", "claude-3-5-sonnet-20241022")
+            model=self.config.get("model", "claude-3-5-sonnet-20241022"),
         )
 
     def _estimate_cost(self, total_tokens: int) -> float:
@@ -336,12 +321,7 @@ class LLMProviderClient:
         This is a placeholder - update with actual pricing for each provider
         """
         # Example pricing (per 1M tokens):
-        pricing = {
-            "euron": 0.50,
-            "deepseek": 0.10,
-            "gemini": 0.25,
-            "claude": 3.00
-        }
+        pricing = {"euron": 0.50, "deepseek": 0.10, "gemini": 0.25, "claude": 3.00}
 
         rate = pricing.get(self.name, 1.0)
         return (total_tokens / 1_000_000) * rate
@@ -349,9 +329,7 @@ class LLMProviderClient:
     def get_health(self) -> ProviderHealth:
         """Get provider health metrics"""
         success_rate = (
-            self.successful_calls / self.total_calls
-            if self.total_calls > 0
-            else 0.0
+            self.successful_calls / self.total_calls if self.total_calls > 0 else 0.0
         )
 
         return ProviderHealth(
@@ -364,7 +342,7 @@ class LLMProviderClient:
             total_cost=self.total_cost,
             last_success=self.last_success,
             last_failure=self.last_failure,
-            circuit_breaker_state=self.circuit_breaker.state.value
+            circuit_breaker_state=self.circuit_breaker.state.value,
         )
 
 
@@ -393,8 +371,7 @@ class LLMManager:
         self._init_providers()
 
         logger.info(
-            "LLM Manager initialized",
-            providers=[p.name for p in self.providers]
+            "LLM Manager initialized", providers=[p.name for p in self.providers]
         )
 
     def _init_providers(self):
@@ -417,14 +394,14 @@ class LLMManager:
                     failure_threshold=cb_config.get("failure_threshold", 5),
                     timeout=cb_config.get("timeout", 60),
                     recovery_threshold=cb_config.get("recovery_threshold", 3),
-                    name=f"{name}_circuit"
+                    name=f"{name}_circuit",
                 )
 
                 # Create rate limiter for this provider
                 rl_config = self.config.get("llm", {}).get("rate_limit", {})
                 rate_limiter = RateLimiter(
                     calls_per_minute=rl_config.get("calls_per_minute", 100),
-                    burst_limit=rl_config.get("burst_limit", 10)
+                    burst_limit=rl_config.get("burst_limit", 10),
                 )
 
                 # Create provider client
@@ -432,7 +409,7 @@ class LLMManager:
                     name=name,
                     config=provider_config,
                     circuit_breaker=circuit_breaker,
-                    rate_limiter=rate_limiter
+                    rate_limiter=rate_limiter,
                 )
 
                 self.providers.append(provider)
@@ -440,21 +417,18 @@ class LLMManager:
 
                 logger.info(
                     f"Initialized provider {name}",
-                    priority=provider_config.get("priority")
+                    priority=provider_config.get("priority"),
                 )
 
             except Exception as e:
-                logger.error(
-                    f"Failed to initialize provider {name}",
-                    error=str(e)
-                )
+                logger.error(f"Failed to initialize provider {name}", error=str(e))
 
     async def generate(
         self,
         prompt: str,
         system_prompt: Optional[str] = None,
         force_provider: Optional[str] = None,
-        **kwargs
+        **kwargs,
     ) -> LLMResponse:
         """
         Generate completion with automatic fallback
@@ -480,8 +454,7 @@ class LLMManager:
                 raise ValueError(f"Provider {force_provider} not found")
 
             logger.info(
-                f"Using forced provider: {force_provider}",
-                provider=force_provider
+                f"Using forced provider: {force_provider}", provider=force_provider
             )
 
             return await provider.generate(prompt, system_prompt, **kwargs)
@@ -503,7 +476,7 @@ class LLMManager:
             if provider.status == ProviderStatus.CIRCUIT_OPEN:
                 logger.warning(
                     f"Skipping {provider.name} - circuit breaker open",
-                    provider=provider.name
+                    provider=provider.name,
                 )
                 continue
 
@@ -512,7 +485,7 @@ class LLMManager:
                     f"Attempting provider {provider.name}",
                     provider=provider.name,
                     attempt=i + 1,
-                    total=len(providers_to_try)
+                    total=len(providers_to_try),
                 )
 
                 response = await provider.generate(prompt, system_prompt, **kwargs)
@@ -525,7 +498,7 @@ class LLMManager:
                     logger.info(
                         f"Fallback successful to {provider.name}",
                         provider=provider.name,
-                        fallback_position=i + 1
+                        fallback_position=i + 1,
                     )
 
                 return response
@@ -537,7 +510,7 @@ class LLMManager:
                 logger.warning(
                     f"Provider {provider.name} failed, trying next",
                     provider=provider.name,
-                    error=str(e)
+                    error=str(e),
                 )
 
                 # Continue to next provider
@@ -547,12 +520,10 @@ class LLMManager:
         logger.error(
             "All LLM providers failed",
             errors=errors,
-            total_providers=len(providers_to_try)
+            total_providers=len(providers_to_try),
         )
 
-        raise Exception(
-            f"All LLM providers failed. Errors: {'; '.join(errors)}"
-        )
+        raise Exception(f"All LLM providers failed. Errors: {'; '.join(errors)}")
 
     async def health_check(self) -> Dict[str, Any]:
         """Get health status of all providers"""
@@ -570,7 +541,7 @@ class LLMManager:
                 else 0.0
             ),
             "providers": health_statuses,
-            "last_successful_provider": self.last_successful_provider
+            "last_successful_provider": self.last_successful_provider,
         }
 
     def get_usage_metrics(self) -> LLMUsageMetrics:
@@ -584,11 +555,9 @@ class LLMManager:
             p.name: {
                 "calls": p.total_calls,
                 "success_rate": (
-                    p.successful_calls / p.total_calls
-                    if p.total_calls > 0
-                    else 0.0
+                    p.successful_calls / p.total_calls if p.total_calls > 0 else 0.0
                 ),
-                "cost": p.total_cost
+                "cost": p.total_cost,
             }
             for p in self.providers
         }
@@ -600,7 +569,7 @@ class LLMManager:
             failed_calls=failed_calls,
             total_cost=total_cost,
             fallback_count=self.fallback_count,
-            per_provider=per_provider_metrics
+            per_provider=per_provider_metrics,
         )
 
     async def close(self):

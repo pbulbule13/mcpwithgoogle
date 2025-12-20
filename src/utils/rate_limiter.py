@@ -20,11 +20,7 @@ class RateLimiter:
     calls_per_minute rate limit.
     """
 
-    def __init__(
-        self,
-        calls_per_minute: int = 100,
-        burst_limit: Optional[int] = None
-    ):
+    def __init__(self, calls_per_minute: int = 100, burst_limit: Optional[int] = None):
         """
         Args:
             calls_per_minute: Maximum calls allowed per minute
@@ -44,7 +40,7 @@ class RateLimiter:
         logger.info(
             "Rate limiter initialized",
             calls_per_minute=calls_per_minute,
-            burst_limit=self.burst_limit
+            burst_limit=self.burst_limit,
         )
 
     async def acquire(self, tokens: int = 1) -> bool:
@@ -81,7 +77,7 @@ class RateLimiter:
             tokens_available=self.tokens,
             tokens_requested=tokens,
             total_requests=self.total_requests,
-            throttled_requests=self.throttled_requests
+            throttled_requests=self.throttled_requests,
         )
 
         return False
@@ -101,7 +97,7 @@ class RateLimiter:
             logger.debug(
                 "Waiting for rate limit",
                 wait_time=f"{wait_time:.2f}s",
-                tokens_needed=tokens_needed
+                tokens_needed=tokens_needed,
             )
 
             await asyncio.sleep(wait_time)
@@ -120,7 +116,7 @@ class RateLimiter:
             "tokens_available": self.tokens,
             "total_requests": self.total_requests,
             "throttled_requests": self.throttled_requests,
-            "throttle_rate": throttle_rate
+            "throttle_rate": throttle_rate,
         }
 
     def reset(self):

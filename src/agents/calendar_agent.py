@@ -34,9 +34,7 @@ class CalendarBookingAgent:
         logger.info("Calendar Booking Agent initialized")
 
     async def book_time(
-        self,
-        request: str,
-        timezone: Optional[str] = None
+        self, request: str, timezone: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Book calendar time from natural language request
@@ -60,7 +58,7 @@ class CalendarBookingAgent:
                 return {
                     "success": False,
                     "error": "Could not understand the time in your request",
-                    "suggestion": "Please specify a clear start and end time"
+                    "suggestion": "Please specify a clear start and end time",
                 }
 
             # Step 2: Parse times
@@ -70,7 +68,7 @@ class CalendarBookingAgent:
             if not start_time or not end_time:
                 return {
                     "success": False,
-                    "error": "Could not parse the specified times"
+                    "error": "Could not parse the specified times",
                 }
 
             # Step 3: Check for conflicts
@@ -81,7 +79,7 @@ class CalendarBookingAgent:
                     "success": False,
                     "error": "Time slot conflicts with existing events",
                     "conflicts": conflicts.get("events"),
-                    "suggestion": "Choose a different time or let me find free slots"
+                    "suggestion": "Choose a different time or let me find free slots",
                 }
 
             # Step 4: Create calendar event
@@ -95,15 +93,15 @@ class CalendarBookingAgent:
                 end_time=end_time,
                 description=description,
                 reminders=reminders if reminders else None,
-                timezone=tz
+                timezone=tz,
             )
 
             if result.get("success"):
                 logger.info(
-                    f"Successfully booked calendar time",
+                    "Successfully booked calendar time",
                     title=title,
                     start=start_time,
-                    end=end_time
+                    end=end_time,
                 )
 
                 return {
@@ -115,20 +113,17 @@ class CalendarBookingAgent:
                     "start_time": start_time.strftime("%Y-%m-%d %I:%M %p %Z"),
                     "end_time": end_time.strftime("%Y-%m-%d %I:%M %p %Z"),
                     "reminders": reminders,
-                    "timezone": tz
+                    "timezone": tz,
                 }
             else:
                 return {
                     "success": False,
-                    "error": result.get("error", "Failed to create calendar event")
+                    "error": result.get("error", "Failed to create calendar event"),
                 }
 
         except Exception as e:
             logger.error(f"Booking failed: {e}")
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     async def _extract_time_info(self, request: str) -> Dict[str, Any]:
         """
@@ -172,6 +167,7 @@ Return ONLY the JSON object, nothing else.
 
             # Parse JSON from response
             import json
+
             # Extract JSON from response (handle markdown code blocks)
             content = response.content.strip()
             if "```json" in content:
@@ -220,14 +216,24 @@ Return ONLY the JSON object, nothing else.
 
             # Handle "next Monday" etc
             if "next" in time_str:
-                weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+                weekdays = [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                ]
                 for i, day in enumerate(weekdays):
                     if day in time_str:
                         days_ahead = (i - now.weekday() + 7) % 7
                         if days_ahead == 0:
                             days_ahead = 7
                         next_day = now + timedelta(days=days_ahead)
-                        time_str = time_str.replace(f"next {day}", next_day.strftime("%Y-%m-%d"))
+                        time_str = time_str.replace(
+                            f"next {day}", next_day.strftime("%Y-%m-%d")
+                        )
 
             # Parse with dateutil
             parsed_time = parser.parse(time_str)
@@ -243,9 +249,7 @@ Return ONLY the JSON object, nothing else.
             return None
 
     async def _check_conflicts(
-        self,
-        start_time: datetime,
-        end_time: datetime
+        self, start_time: datetime, end_time: datetime
     ) -> Dict[str, Any]:
         """
         Check for calendar conflicts
@@ -262,7 +266,7 @@ Return ONLY the JSON object, nothing else.
             result = self.calendar.get_events(
                 time_min=start_time - timedelta(minutes=30),
                 time_max=end_time + timedelta(minutes=30),
-                max_results=50
+                max_results=50,
             )
 
             if not result.get("success"):
@@ -277,18 +281,17 @@ Return ONLY the JSON object, nothing else.
                 event_end = parser.parse(event["end"])
 
                 # Check if times overlap
-                if (start_time < event_end and end_time > event_start):
-                    conflicts.append({
-                        "id": event["id"],
-                        "summary": event["summary"],
-                        "start": event["start"],
-                        "end": event["end"]
-                    })
+                if start_time < event_end and end_time > event_start:
+                    conflicts.append(
+                        {
+                            "id": event["id"],
+                            "summary": event["summary"],
+                            "start": event["start"],
+                            "end": event["end"],
+                        }
+                    )
 
-            return {
-                "has_conflicts": len(conflicts) > 0,
-                "events": conflicts
-            }
+            return {"has_conflicts": len(conflicts) > 0, "events": conflicts}
 
         except Exception as e:
             logger.error(f"Failed to check conflicts: {e}")
@@ -299,7 +302,7 @@ Return ONLY the JSON object, nothing else.
         date: datetime,
         duration_minutes: int = 60,
         between_hours: tuple = (9, 17),  # 9 AM to 5 PM
-        max_suggestions: int = 5
+        max_suggestions: int = 5,
     ) -> Dict[str, Any]:
         """
         Find free time slots
@@ -321,9 +324,7 @@ Return ONLY the JSON object, nothing else.
             day_end = date.replace(hour=between_hours[1], minute=0, second=0)
 
             result = self.calendar.get_events(
-                time_min=day_start,
-                time_max=day_end,
-                max_results=50
+                time_min=day_start, time_max=day_end, max_results=50
             )
 
             if not result.get("success"):
@@ -340,43 +341,52 @@ Return ONLY the JSON object, nothing else.
                 event_end = parser.parse(event["end"])
 
                 # Check gap before this event
-                if (event_start - current_time).total_seconds() >= duration_minutes * 60:
-                    free_slots.append({
-                        "start": current_time,
-                        "end": event_start,
-                        "duration_minutes": int((event_start - current_time).total_seconds() / 60)
-                    })
+                if (
+                    event_start - current_time
+                ).total_seconds() >= duration_minutes * 60:
+                    free_slots.append(
+                        {
+                            "start": current_time,
+                            "end": event_start,
+                            "duration_minutes": int(
+                                (event_start - current_time).total_seconds() / 60
+                            ),
+                        }
+                    )
 
                 current_time = max(current_time, event_end)
 
             # Check gap after last event
             if (day_end - current_time).total_seconds() >= duration_minutes * 60:
-                free_slots.append({
-                    "start": current_time,
-                    "end": day_end,
-                    "duration_minutes": int((day_end - current_time).total_seconds() / 60)
-                })
+                free_slots.append(
+                    {
+                        "start": current_time,
+                        "end": day_end,
+                        "duration_minutes": int(
+                            (day_end - current_time).total_seconds() / 60
+                        ),
+                    }
+                )
 
             # Format suggestions
             suggestions = []
             for slot in free_slots[:max_suggestions]:
-                suggestions.append({
-                    "start": slot["start"].strftime("%I:%M %p"),
-                    "end": slot["end"].strftime("%I:%M %p"),
-                    "duration": slot["duration_minutes"],
-                    "suggestion": f"{slot['start'].strftime('%I:%M %p')} - {slot['end'].strftime('%I:%M %p')} ({slot['duration_minutes']} min available)"
-                })
+                suggestions.append(
+                    {
+                        "start": slot["start"].strftime("%I:%M %p"),
+                        "end": slot["end"].strftime("%I:%M %p"),
+                        "duration": slot["duration_minutes"],
+                        "suggestion": f"{slot['start'].strftime('%I:%M %p')} - {slot['end'].strftime('%I:%M %p')} ({slot['duration_minutes']} min available)",
+                    }
+                )
 
             return {
                 "success": True,
                 "date": date.strftime("%Y-%m-%d"),
                 "free_slots": suggestions,
-                "count": len(suggestions)
+                "count": len(suggestions),
             }
 
         except Exception as e:
             logger.error(f"Failed to find free slots: {e}")
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}

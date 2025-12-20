@@ -10,6 +10,7 @@ from enum import Enum
 
 class EmailCategory(str, Enum):
     """Email categories"""
+
     WORK = "work"
     PERSONAL = "personal"
     JOB_APPLICATION = "job_application"
@@ -23,6 +24,7 @@ class EmailCategory(str, Enum):
 
 class EmailPriority(str, Enum):
     """Email priority levels"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -31,6 +33,7 @@ class EmailPriority(str, Enum):
 
 class EmailStatus(str, Enum):
     """Email processing status"""
+
     UNREAD = "unread"
     READ = "read"
     ARCHIVED = "archived"
@@ -40,6 +43,7 @@ class EmailStatus(str, Enum):
 
 class Email(BaseModel):
     """Email data model"""
+
     id: str = Field(..., description="Email ID")
     thread_id: str = Field(..., description="Thread ID")
     from_email: str = Field(..., description="Sender email")
@@ -62,6 +66,7 @@ class Email(BaseModel):
 
 class EmailSummary(BaseModel):
     """Email summary for batch processing"""
+
     total_emails: int
     unread_count: int
     by_category: Dict[str, int]
@@ -75,6 +80,7 @@ class EmailSummary(BaseModel):
 
 class EmailFilter(BaseModel):
     """Email filter criteria"""
+
     query: Optional[str] = None
     from_email: Optional[str] = None
     to_email: Optional[str] = None
@@ -91,6 +97,7 @@ class EmailFilter(BaseModel):
 
 class EmailDraft(BaseModel):
     """Email draft for sending"""
+
     to: List[EmailStr]
     subject: str
     body: str
@@ -104,6 +111,7 @@ class EmailDraft(BaseModel):
 
 class EmailAction(BaseModel):
     """Email action to perform"""
+
     email_id: str
     action: str  # reply, forward, archive, delete, mark_spam, mark_read
     data: Optional[Dict[str, Any]] = None
