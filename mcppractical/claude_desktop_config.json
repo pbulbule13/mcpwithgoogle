@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "google-workspace": {
+      "command": "python",
+      "args": [
+        "/path/to/mcpwithgoogle/mcppractical/src/mcp_server.py"
+      ],
+      "env": {},
+      "cwd": "/path/to/mcpwithgoogle/mcppractical"
+    }
+  }
+}
