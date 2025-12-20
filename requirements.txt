@@ -6,39 +6,20 @@ google-api-python-client>=2.100.0
 google-auth-httplib2>=0.2.0
 google-auth-oauthlib>=1.2.0
 
-# LLM Providers
-openai>=1.10.0  # For OpenAI-compatible APIs (Euri, Deepseek)
-anthropic>=0.18.0  # For Claude
-google-generativeai>=0.3.0  # For Gemini
-
-# LangChain & LangGraph
-langchain>=0.1.0
-langchain-openai>=0.0.5
-langchain-anthropic>=0.1.0
-langchain-google-genai>=0.0.6
-langgraph>=0.0.20
-
-# Scheduling
-APScheduler>=3.10.0
-
-# Data Models
-pydantic>=2.5.0
-pydantic-settings>=2.1.0
-
 # Configuration
 python-dotenv>=1.0.0
 pyyaml>=6.0.1
 
-# Database (optional, for tracking)
-sqlalchemy>=2.0.0
-aiosqlite>=0.19.0
+# Database support
+psycopg2-binary>=2.9.0
+pymongo>=4.6.0
+
+# HTTP client
+requests>=2.31.0
+
+# Data Models
+pydantic>=2.5.0
 
 # Utilities
-httpx>=0.26.0
-aiofiles>=23.0.0
-tenacity>=8.2.0  # For retry logic
 python-dateutil>=2.8.0
-pytz>=2023.3  # For timezone handling
-
-# Logging and Monitoring
-structlog>=23.2.0
+pytz>=2023.3

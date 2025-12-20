@@ -1,1030 +1,2402 @@
-import asyncio
+#!/usr/bin/env python3
+"""
+Google Workspace MCP Server
+Full integration with Gmail, Calendar, Sheets, Docs, and Drive
+"""
+
 import sys
 import json
+import asyncio
 from pathlib import Path
-from typing import Any
-from datetime import datetime, timedelta
 
-
-# Add project root to path
-PROJECT_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from mcp.server import Server
 from mcp.types import Tool, TextContent
-import structlog
-
-# Import utilities
-from src.utils.config_loader import get_config
-from src.utils.llm_manager import LLMManager
-from src.adapters.calendar_adapter import CalendarAdapter
-from src.adapters.gmail_adapter import GmailAdapter
-from src.agents.calendar_agent import CalendarBookingAgent
-from src.agents.email_agent import EmailAgent
-
-# Setup logging
-logger = structlog.get_logger(__name__)
-
-# Initialize server
-server = Server("enhanced-google-mcp-server")
-
-# Global state
-config = None
-llm_manager = None
-calendar_adapter = None
-calendar_agent = None
-gmail_adapter = None
-email_agent = None
+import src.google_sheets as sheets
+import src.google_gmail as gmail
+import src.google_calendar as calendar
+import src.google_docs as docs
+import src.google_drive as drive
+import src.local_storage as storage
+import src.memory_system as memory
 
 
-def initialize():
-    """Initialize configuration and LLM manager"""
-    global config, llm_manager, calendar_adapter, calendar_agent, gmail_adapter, email_agent
-
+def load_config():
     try:
-        # Load configuration
-        config = get_config()
-        logger.info("Configuration loaded successfully")
+        config_path = Path(__file__).parent.parent / "config.json"
+        with open(config_path, "r") as f:
+            return json.load(f)
+    except Exception:
+        return {"google": {}}
 
-        # Initialize LLM Manager
-        llm_config = config.get_llm_config()
-        llm_manager = LLMManager(config.yaml_config)
-        logger.info("LLM Manager initialized successfully")
 
-        # Initialize Calendar Adapter
-        calendar_adapter = CalendarAdapter()
-        logger.info("Calendar adapter initialized successfully")
-
-        # Initialize Calendar Booking Agent
-        calendar_agent = CalendarBookingAgent(calendar_adapter, llm_manager)
-        logger.info("Calendar booking agent initialized successfully")
-
-        # Initialize Gmail Adapter
-        gmail_adapter = GmailAdapter()
-        logger.info("Gmail adapter initialized successfully")
-
-        # Initialize Email Agent
-        email_agent = EmailAgent(gmail_adapter, llm_manager)
-        logger.info("Email agent initialized successfully")
-
-        return True
-
-    except Exception as e:
-        logger.error(f"Initialization failed: {e}")
-        import traceback
-
-        traceback.print_exc()
-        return False
+config = load_config()
+server = Server("google-workspace-mcp-server")
 
 
 @server.list_tools()
-async def list_tools() -> list[Tool]:
-    """
-    List all available MCP tools
-
-    This is a minimal set - see COMPLETE_IMPLEMENTATION_GUIDE.md for full tool set
-    """
-    tools = [
-        # LLM Testing Tool
+async def list_tools():
+    return [
+        # ==================== SHEETS TOOLS ====================
         Tool(
-            name="test_llm",
-            description="""
-            Test the LLM fallback system.
-
-            Sends a test prompt through the LLM fallback chain (Euron → Deepseek → Gemini → Claude).
-            Returns which provider was used and the response.
-
-            Useful for verifying LLM configuration and testing provider availability.
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "prompt": {
-                        "type": "string",
-                        "description": "Test prompt to send to LLM",
-                    },
-                    "force_provider": {
-                        "type": "string",
-                        "enum": ["euron", "deepseek", "gemini", "claude"],
-                        "description": "Force specific provider (optional)",
-                    },
-                },
-                "required": ["prompt"],
-            },
-        ),
-        # LLM Health Check Tool
-        Tool(
-            name="llm_health",
-            description="""
-            Check health status of all LLM providers.
-
-            Returns:
-            - Provider status (healthy/degraded/failed)
-            - Success rates
-            - Total calls and costs
-            - Circuit breaker states
-            - Fallback statistics
-
-            Useful for monitoring LLM system health.
-            """,
-            inputSchema={"type": "object", "properties": {}},
-        ),
-        # LLM Smart Assistant Tool
-        Tool(
-            name="ai_assistant",
-            description="""
-            Intelligent AI assistant powered by multi-provider LLM fallback.
-
-            Use this for any task requiring AI intelligence:
-            - Answer questions
-            - Analyze text
-            - Generate content
-            - Summarize information
-            - Make recommendations
-            - Problem solving
-
-            Automatically uses the best available LLM provider.
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "task": {
-                        "type": "string",
-                        "description": "What you want the AI to do",
-                    },
-                    "context": {
-                        "type": "string",
-                        "description": "Additional context (optional)",
-                    },
-                },
-            },
-        ),
-        # Configuration Tool
-        Tool(
-            name="show_config",
-            description="""
-            Show current MCP server configuration.
-
-            Returns:
-            - Enabled LLM providers
-            - Google API configuration
-            - Feature flags
-            - System settings
-            """,
-            inputSchema={"type": "object", "properties": {}},
-        ),
-        # Calendar: Create Event / Block Time
-        Tool(
-            name="create_calendar_event",
-            description="""
-            Create a new Google Calendar event or block time.
-
-            Use this to:
-            - Schedule meetings
-            - Block focus time
-            - Create reminders
-            - Set up interview slots
-
-            Supports:
-            - Custom start/end times
-            - Descriptions and locations
-            - Multiple reminders (15min, 1hr, 1day before, etc.)
-            - Attendee invitations
-            """,
+            name="create_spreadsheet",
+            description="Create a new Google Spreadsheet with optional multiple sheets/tabs",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "Event title (e.g., 'Interview Prep', 'Meeting with John')",
+                        "description": "Title of the spreadsheet",
                     },
-                    "start_time": {
-                        "type": "string",
-                        "description": "Start time in ISO format (e.g., '2025-11-03T20:00:00') or natural language",
-                    },
-                    "end_time": {
-                        "type": "string",
-                        "description": "End time in ISO format or natural language",
-                    },
-                    "description": {
-                        "type": "string",
-                        "description": "Event description (optional)",
-                    },
-                    "location": {
-                        "type": "string",
-                        "description": "Event location (optional)",
-                    },
-                    "reminders": {
+                    "sheetNames": {
                         "type": "array",
-                        "items": {"type": "integer"},
-                        "description": "Reminder minutes before event (e.g., [15, 60] for 15min and 1hr reminders)",
-                    },
-                    "timezone": {
-                        "type": "string",
-                        "description": "Timezone (default: America/Los_Angeles)",
-                        "default": "America/Los_Angeles",
+                        "items": {"type": "string"},
+                        "description": "Optional list of sheet/tab names to create",
                     },
                 },
-                "required": ["title", "start_time", "end_time"],
+                "required": ["title"],
             },
         ),
-        # Calendar: Get Events
         Tool(
-            name="get_calendar_events",
-            description="""
-            Get calendar events for a specific time range.
-
-            Use this to:
-            - Check today's schedule
-            - See upcoming interviews
-            - Find free time slots
-            - Review past events
-            """,
+            name="read_sheet",
+            description="Read data from a Google Sheet range",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "time_min": {
+                    "spreadsheetId": {
                         "type": "string",
-                        "description": "Start time (ISO format or 'now', 'today', 'tomorrow')",
+                        "description": "The ID of the spreadsheet",
                     },
-                    "time_max": {
+                    "range": {
                         "type": "string",
-                        "description": "End time (ISO format or 'end_of_day', 'end_of_week')",
+                        "description": "The range to read (e.g., 'Sheet1!A1:B10')",
                     },
-                    "max_results": {
+                },
+                "required": ["spreadsheetId", "range"],
+            },
+        ),
+        Tool(
+            name="write_sheet",
+            description="Write data to a Google Sheet range",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "range": {"type": "string"},
+                    "values": {
+                        "type": "array",
+                        "items": {"type": "array", "items": {"type": "string"}},
+                        "description": "2D array of values to write",
+                    },
+                },
+                "required": ["spreadsheetId", "range", "values"],
+            },
+        ),
+        Tool(
+            name="append_sheet",
+            description="Append data to a Google Sheet",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "range": {"type": "string"},
+                    "values": {
+                        "type": "array",
+                        "items": {"type": "array", "items": {"type": "string"}},
+                    },
+                },
+                "required": ["spreadsheetId", "range", "values"],
+            },
+        ),
+        Tool(
+            name="get_sheet_info",
+            description="Get information about a Google Sheet including all tabs",
+            inputSchema={
+                "type": "object",
+                "properties": {"spreadsheetId": {"type": "string"}},
+                "required": ["spreadsheetId"],
+            },
+        ),
+        Tool(
+            name="create_sheet_tab",
+            description="Create a new tab/worksheet in an existing spreadsheet",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "tabName": {
+                        "type": "string",
+                        "description": "Name for the new tab",
+                    },
+                },
+                "required": ["spreadsheetId", "tabName"],
+            },
+        ),
+        Tool(
+            name="list_spreadsheets",
+            description="List all spreadsheets in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "maxResults": {
                         "type": "integer",
-                        "description": "Maximum events to return",
+                        "description": "Maximum number of results",
+                        "default": 50,
+                    }
+                },
+            },
+        ),
+        Tool(
+            name="format_cells",
+            description="Format cells in a spreadsheet (bold, colors, borders, alignment)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "range": {"type": "string"},
+                    "formatOptions": {
+                        "type": "object",
+                        "description": "Format options: bold, italic, fontSize, foregroundColor, backgroundColor, horizontalAlignment, borders",
+                        "properties": {
+                            "bold": {"type": "boolean"},
+                            "italic": {"type": "boolean"},
+                            "fontSize": {"type": "integer"},
+                            "foregroundColor": {
+                                "type": "object",
+                                "properties": {
+                                    "red": {"type": "number"},
+                                    "green": {"type": "number"},
+                                    "blue": {"type": "number"},
+                                },
+                            },
+                            "backgroundColor": {
+                                "type": "object",
+                                "properties": {
+                                    "red": {"type": "number"},
+                                    "green": {"type": "number"},
+                                    "blue": {"type": "number"},
+                                },
+                            },
+                            "horizontalAlignment": {
+                                "type": "string",
+                                "enum": ["LEFT", "CENTER", "RIGHT"],
+                            },
+                            "verticalAlignment": {
+                                "type": "string",
+                                "enum": ["TOP", "MIDDLE", "BOTTOM"],
+                            },
+                        },
+                    },
+                },
+                "required": ["spreadsheetId", "range", "formatOptions"],
+            },
+        ),
+        Tool(
+            name="add_formula",
+            description="Add a formula to a specific cell",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "cell": {
+                        "type": "string",
+                        "description": "Cell reference (e.g., 'A1' or 'Sheet1!A1')",
+                    },
+                    "formula": {
+                        "type": "string",
+                        "description": "Formula to add (e.g., '=SUM(A1:A10)')",
+                    },
+                },
+                "required": ["spreadsheetId", "cell", "formula"],
+            },
+        ),
+        Tool(
+            name="share_spreadsheet",
+            description="Share a spreadsheet with a user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spreadsheetId": {"type": "string"},
+                    "email": {
+                        "type": "string",
+                        "description": "Email address to share with",
+                    },
+                    "role": {
+                        "type": "string",
+                        "enum": ["reader", "writer", "commenter"],
+                        "default": "reader",
+                    },
+                },
+                "required": ["spreadsheetId", "email"],
+            },
+        ),
+        Tool(
+            name="create_job_tracker",
+            description="Create a job tracker spreadsheet with predefined columns for Applications, Interviews, and Offers",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Title for the job tracker",
+                        "default": "Job Applications Tracker",
+                    }
+                },
+            },
+        ),
+        # ==================== GMAIL TOOLS ====================
+        Tool(
+            name="list_emails",
+            description="List emails from Gmail",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "maxResults": {
+                        "type": "integer",
+                        "description": "Maximum number of emails",
                         "default": 10,
                     },
-                },
-            },
-        ),
-        # Calendar: Update Event
-        Tool(
-            name="update_calendar_event",
-            description="""
-            Update an existing calendar event.
-
-            Use this to:
-            - Add/update reminders
-            - Change event time
-            - Update description
-            - Modify title
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "event_id": {"type": "string", "description": "Event ID to update"},
-                    "title": {"type": "string", "description": "New title (optional)"},
-                    "start_time": {
-                        "type": "string",
-                        "description": "New start time (optional)",
-                    },
-                    "end_time": {
-                        "type": "string",
-                        "description": "New end time (optional)",
-                    },
-                    "description": {
-                        "type": "string",
-                        "description": "New description (optional)",
-                    },
-                    "reminders": {
-                        "type": "array",
-                        "items": {"type": "integer"},
-                        "description": "New reminder minutes (optional)",
-                    },
-                },
-                "required": ["event_id"],
-            },
-        ),
-        # INTELLIGENT AGENT: Book Calendar Time
-        Tool(
-            name="book_calendar_time",
-            description="""
-            🤖 INTELLIGENT AGENT: Automatically book calendar time from natural language.
-
-            This is an AI-powered agent that understands requests like:
-            - "Block time tomorrow 1-2 PM for pickup"
-            - "Schedule interview prep tonight 8-10 PM with 15min reminder"
-            - "Add meeting next Monday at 2 PM for 1 hour"
-            - "Book time this Friday afternoon for 90 minutes"
-
-            The agent will:
-            ✅ Understand natural language
-            ✅ Parse relative times (tomorrow, tonight, next Monday, etc.)
-            ✅ Detect conflicts with existing events
-            ✅ Create the calendar event automatically
-            ✅ Add reminders if mentioned
-            ✅ Return event link and details
-
-            This is the EASIEST way to book calendar time - just describe what you want!
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "request": {
-                        "type": "string",
-                        "description": "Natural language booking request (e.g., 'Block tomorrow 1-2 PM for pickup')",
-                    },
-                    "timezone": {
-                        "type": "string",
-                        "description": "Timezone (default: America/Los_Angeles)",
-                        "default": "America/Los_Angeles",
-                    },
-                },
-                "required": ["request"],
-            },
-        ),
-        # INTELLIGENT AGENT: Find Free Time
-        Tool(
-            name="find_free_time",
-            description="""
-            🤖 INTELLIGENT AGENT: Find free time slots in your calendar.
-
-            Use this to:
-            - Find available meeting times
-            - Suggest when to schedule something
-            - Identify gaps in your schedule
-
-            Automatically checks your calendar and suggests free slots.
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "date": {
-                        "type": "string",
-                        "description": "Date to search (e.g., 'tomorrow', '2025-11-05', 'next Monday')",
-                    },
-                    "duration_minutes": {
-                        "type": "integer",
-                        "description": "Required duration in minutes (default: 60)",
-                        "default": 60,
-                    },
-                    "between_hours": {
-                        "type": "array",
-                        "items": {"type": "integer"},
-                        "description": "Time range as [start_hour, end_hour] (default: [9, 17] for 9AM-5PM)",
-                    },
-                },
-            },
-        ),
-        # ============ EMAIL TOOLS ============
-        # Email: Search Emails
-        Tool(
-            name="search_emails",
-            description="""
-            Search emails in Gmail with advanced filtering.
-
-            Supports:
-            - Gmail query syntax
-            - Date filtering
-            - Sender/recipient filtering
-            - Subject filtering
-            - Attachment filtering
-            - Unread filtering
-
-            Returns emails with full details.
-            """,
-            inputSchema={
-                "type": "object",
-                "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Gmail search query (e.g., 'from:example@gmail.com subject:interview')",
-                    },
-                    "max_results": {
-                        "type": "integer",
-                        "description": "Maximum emails to return (default: 50)",
-                        "default": 50,
-                    },
-                    "after_date": {
-                        "type": "string",
-                        "description": "Filter emails after this date (ISO format: 2024-01-01)",
-                    },
-                    "before_date": {
-                        "type": "string",
-                        "description": "Filter emails before this date (ISO format: 2024-12-31)",
-                    },
-                    "from_email": {
-                        "type": "string",
-                        "description": "Filter by sender email",
-                    },
-                    "to_email": {
-                        "type": "string",
-                        "description": "Filter by recipient email",
-                    },
-                    "subject": {
-                        "type": "string",
-                        "description": "Filter by subject keywords",
-                    },
-                    "has_attachment": {
-                        "type": "boolean",
-                        "description": "Filter emails with attachments",
-                    },
-                    "is_unread": {
-                        "type": "boolean",
-                        "description": "Filter unread emails only",
+                        "description": "Gmail search query",
+                        "default": "",
                     },
                 },
             },
         ),
-        # Email: Get Email Details
         Tool(
-            name="get_email",
-            description="""
-            Get detailed information about a specific email.
-
-            Returns:
-            - Full email body
-            - Headers (from, to, subject, date)
-            - Attachments info
-            - Labels and read status
-            """,
+            name="get_email_detail",
+            description="Get detailed information about a specific email",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "email_id": {"type": "string", "description": "Email message ID"}
+                    "messageId": {
+                        "type": "string",
+                        "description": "The Gmail message ID",
+                    }
                 },
-                "required": ["email_id"],
+                "required": ["messageId"],
             },
         ),
-        # Email: Send Email (Manual)
         Tool(
             name="send_email",
-            description="""
-            Send an email manually (you provide all details).
-
-            Use this when you want full control over email content.
-
-            For AI-composed emails, use 'compose_and_send_email' instead.
-            """,
+            description="Send an email via Gmail",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "to": {"type": "string", "description": "Recipient email address"},
                     "subject": {"type": "string", "description": "Email subject"},
-                    "body": {"type": "string", "description": "Email body"},
-                    "cc": {
-                        "type": "string",
-                        "description": "CC recipients (comma-separated)",
-                    },
-                    "bcc": {
-                        "type": "string",
-                        "description": "BCC recipients (comma-separated)",
-                    },
-                    "html": {
+                    "body": {"type": "string", "description": "Email body content"},
+                    "isHtml": {
                         "type": "boolean",
-                        "description": "Whether body is HTML",
+                        "description": "Whether the body is HTML",
                         "default": False,
                     },
                 },
                 "required": ["to", "subject", "body"],
             },
         ),
-        # INTELLIGENT AGENT: Compose and Send Email
         Tool(
-            name="compose_and_send_email",
-            description="""
-            🤖 INTELLIGENT AGENT: Compose and send email from natural language.
-
-            This AI agent understands requests like:
-            - "Send email to john@example.com thanking him for the interview"
-            - "Write follow-up to recruiter@company.com about my application"
-            - "Compose professional email to manager requesting time off"
-
-            The agent will:
-            ✅ Understand your intent
-            ✅ Compose professional email body
-            ✅ Generate appropriate subject line
-            ✅ Send the email automatically
-
-            This is the EASIEST way to send emails - just describe what you want!
-            """,
+            name="search_emails",
+            description="Search emails in Gmail",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "request": {
-                        "type": "string",
-                        "description": "Natural language email request (e.g., 'Send thank you email to interviewer@company.com')",
-                    },
-                    "to": {
-                        "type": "string",
-                        "description": "Recipient email (optional if mentioned in request)",
-                    },
-                    "subject": {
-                        "type": "string",
-                        "description": "Email subject (optional, will be generated if not provided)",
-                    },
-                    "additional_context": {
-                        "type": "string",
-                        "description": "Additional context to include in email",
-                    },
+                    "query": {"type": "string", "description": "Gmail search query"}
                 },
-                "required": ["request"],
+                "required": ["query"],
             },
         ),
-        # INTELLIGENT AGENT: Draft Email (Preview Only)
         Tool(
-            name="draft_email",
-            description="""
-            🤖 INTELLIGENT AGENT: Draft an email without sending (preview only).
-
-            Use this to:
-            - Preview email before sending
-            - Get AI-composed email for review
-            - See what the agent would write
-
-            Same as 'compose_and_send_email' but doesn't actually send.
-            """,
+            name="create_draft",
+            description="Create a draft email",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "request": {
-                        "type": "string",
-                        "description": "Natural language email request",
-                    },
-                    "to": {
-                        "type": "string",
-                        "description": "Recipient email (optional)",
-                    },
-                    "subject": {
-                        "type": "string",
-                        "description": "Email subject (optional)",
-                    },
-                    "additional_context": {
-                        "type": "string",
-                        "description": "Additional context",
-                    },
+                    "to": {"type": "string", "description": "Recipient email address"},
+                    "subject": {"type": "string", "description": "Email subject"},
+                    "body": {"type": "string", "description": "Email body content"},
+                    "isHtml": {"type": "boolean", "default": False},
+                    "cc": {"type": "string", "description": "CC recipients"},
+                    "bcc": {"type": "string", "description": "BCC recipients"},
                 },
-                "required": ["request"],
+                "required": ["to", "subject", "body"],
             },
         ),
-        # Email: Reply to Email
+        Tool(
+            name="list_drafts",
+            description="List all draft emails",
+            inputSchema={
+                "type": "object",
+                "properties": {"maxResults": {"type": "integer", "default": 20}},
+            },
+        ),
+        Tool(
+            name="get_draft",
+            description="Get a specific draft by ID",
+            inputSchema={
+                "type": "object",
+                "properties": {"draftId": {"type": "string"}},
+                "required": ["draftId"],
+            },
+        ),
+        Tool(
+            name="update_draft",
+            description="Update an existing draft",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "draftId": {"type": "string"},
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                    "isHtml": {"type": "boolean", "default": False},
+                },
+                "required": ["draftId"],
+            },
+        ),
+        Tool(
+            name="send_draft",
+            description="Send an existing draft",
+            inputSchema={
+                "type": "object",
+                "properties": {"draftId": {"type": "string"}},
+                "required": ["draftId"],
+            },
+        ),
+        Tool(
+            name="delete_draft",
+            description="Delete a draft",
+            inputSchema={
+                "type": "object",
+                "properties": {"draftId": {"type": "string"}},
+                "required": ["draftId"],
+            },
+        ),
         Tool(
             name="reply_to_email",
-            description="""
-            Reply to an existing email.
-
-            Automatically:
-            - Uses correct recipient (from original sender)
-            - Adds "Re:" to subject
-            - Maintains thread
-            """,
+            description="Reply to an existing email thread",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "email_id": {
+                    "messageId": {
                         "type": "string",
-                        "description": "ID of email to reply to",
+                        "description": "Original message ID",
                     },
                     "body": {"type": "string", "description": "Reply body"},
-                    "html": {
-                        "type": "boolean",
-                        "description": "Whether body is HTML",
-                        "default": False,
+                    "isHtml": {"type": "boolean", "default": False},
+                },
+                "required": ["messageId", "body"],
+            },
+        ),
+        Tool(
+            name="forward_email",
+            description="Forward an email to another recipient",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "messageId": {"type": "string"},
+                    "to": {"type": "string", "description": "Recipient to forward to"},
+                    "additionalMessage": {
+                        "type": "string",
+                        "description": "Additional message to include",
                     },
                 },
-                "required": ["email_id", "body"],
+                "required": ["messageId", "to"],
+            },
+        ),
+        Tool(
+            name="add_label",
+            description="Add a label to an email",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "messageId": {"type": "string"},
+                    "labelName": {"type": "string"},
+                },
+                "required": ["messageId", "labelName"],
+            },
+        ),
+        Tool(
+            name="list_labels",
+            description="List all Gmail labels",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="trash_email",
+            description="Move an email to trash",
+            inputSchema={
+                "type": "object",
+                "properties": {"messageId": {"type": "string"}},
+                "required": ["messageId"],
+            },
+        ),
+        Tool(
+            name="archive_email",
+            description="Archive an email",
+            inputSchema={
+                "type": "object",
+                "properties": {"messageId": {"type": "string"}},
+                "required": ["messageId"],
+            },
+        ),
+        Tool(
+            name="create_followup_draft",
+            description="Create a follow-up email draft for job applications",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "companyName": {"type": "string"},
+                    "contactName": {"type": "string"},
+                    "position": {"type": "string"},
+                    "daysSinceApplication": {"type": "integer", "default": 7},
+                },
+                "required": ["companyName", "contactName", "position"],
+            },
+        ),
+        Tool(
+            name="create_thank_you_draft",
+            description="Create a thank you email draft after an interview",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "interviewerName": {"type": "string"},
+                    "companyName": {"type": "string"},
+                    "position": {"type": "string"},
+                    "interviewTopics": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["interviewerName", "companyName", "position"],
+            },
+        ),
+        # ==================== CALENDAR TOOLS ====================
+        Tool(
+            name="list_calendar_events",
+            description="List upcoming calendar events",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "calendarId": {
+                        "type": "string",
+                        "description": "Calendar ID (default: primary)",
+                        "default": "primary",
+                    },
+                    "maxResults": {
+                        "type": "integer",
+                        "description": "Maximum number of events",
+                        "default": 10,
+                    },
+                    "timeMin": {
+                        "type": "string",
+                        "description": "Minimum time (ISO 8601 format)",
+                    },
+                },
+            },
+        ),
+        Tool(
+            name="create_calendar_event",
+            description="Create a new calendar event",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "calendarId": {"type": "string", "default": "primary"},
+                    "summary": {"type": "string", "description": "Event title"},
+                    "description": {
+                        "type": "string",
+                        "description": "Event description",
+                    },
+                    "start": {
+                        "type": "string",
+                        "description": "Start time (ISO 8601 format)",
+                    },
+                    "end": {
+                        "type": "string",
+                        "description": "End time (ISO 8601 format)",
+                    },
+                    "location": {"type": "string", "description": "Event location"},
+                    "attendees": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Array of attendee email addresses",
+                    },
+                    "timeZone": {"type": "string", "default": "America/Los_Angeles"},
+                },
+                "required": ["summary", "start", "end"],
+            },
+        ),
+        Tool(
+            name="update_calendar_event",
+            description="Update an existing calendar event",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "calendarId": {"type": "string", "default": "primary"},
+                    "eventId": {"type": "string", "description": "Event ID to update"},
+                    "summary": {"type": "string"},
+                    "description": {"type": "string"},
+                    "start": {"type": "string"},
+                    "end": {"type": "string"},
+                    "location": {"type": "string"},
+                    "attendees": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["eventId"],
+            },
+        ),
+        Tool(
+            name="delete_calendar_event",
+            description="Delete a calendar event",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "calendarId": {"type": "string", "default": "primary"},
+                    "eventId": {"type": "string", "description": "Event ID to delete"},
+                },
+                "required": ["eventId"],
+            },
+        ),
+        Tool(
+            name="get_calendar_event",
+            description="Get details of a specific calendar event",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "calendarId": {"type": "string", "default": "primary"},
+                    "eventId": {"type": "string", "description": "Event ID"},
+                },
+                "required": ["eventId"],
+            },
+        ),
+        # ==================== DOCS TOOLS ====================
+        Tool(
+            name="create_document",
+            description="Create a new Google Document with optional initial content",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Document title"},
+                    "initialContent": {
+                        "type": "string",
+                        "description": "Optional initial text content",
+                    },
+                },
+                "required": ["title"],
+            },
+        ),
+        Tool(
+            name="read_document",
+            description="Read the content of a Google Document",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "The document ID"}
+                },
+                "required": ["documentId"],
+            },
+        ),
+        Tool(
+            name="append_to_document",
+            description="Append text to the end of a Google Document",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "content": {
+                        "type": "string",
+                        "description": "Text content to append",
+                    },
+                },
+                "required": ["documentId", "content"],
+            },
+        ),
+        Tool(
+            name="format_document_text",
+            description="Apply formatting to text in a document (bold, italic, fontSize, colors)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "startIndex": {
+                        "type": "integer",
+                        "description": "Start index of text to format",
+                    },
+                    "endIndex": {
+                        "type": "integer",
+                        "description": "End index of text to format",
+                    },
+                    "formatOptions": {
+                        "type": "object",
+                        "properties": {
+                            "bold": {"type": "boolean"},
+                            "italic": {"type": "boolean"},
+                            "underline": {"type": "boolean"},
+                            "fontSize": {"type": "integer"},
+                            "link": {"type": "string", "description": "URL to link to"},
+                        },
+                    },
+                },
+                "required": ["documentId", "startIndex", "endIndex", "formatOptions"],
+            },
+        ),
+        Tool(
+            name="apply_paragraph_style",
+            description="Apply paragraph styling (headings, alignment)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "startIndex": {"type": "integer"},
+                    "endIndex": {"type": "integer"},
+                    "styleOptions": {
+                        "type": "object",
+                        "properties": {
+                            "namedStyleType": {
+                                "type": "string",
+                                "enum": [
+                                    "HEADING_1",
+                                    "HEADING_2",
+                                    "HEADING_3",
+                                    "TITLE",
+                                    "SUBTITLE",
+                                    "NORMAL_TEXT",
+                                ],
+                            },
+                            "alignment": {
+                                "type": "string",
+                                "enum": ["START", "CENTER", "END", "JUSTIFIED"],
+                            },
+                        },
+                    },
+                },
+                "required": ["documentId", "startIndex", "endIndex", "styleOptions"],
+            },
+        ),
+        Tool(
+            name="insert_table",
+            description="Insert a table into a Google Document",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "rows": {"type": "integer", "description": "Number of rows"},
+                    "cols": {"type": "integer", "description": "Number of columns"},
+                    "data": {
+                        "type": "array",
+                        "items": {"type": "array", "items": {"type": "string"}},
+                        "description": "Optional 2D array of cell data",
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "Position to insert (optional, defaults to end)",
+                    },
+                },
+                "required": ["documentId", "rows", "cols"],
+            },
+        ),
+        Tool(
+            name="insert_bullet_list",
+            description="Insert a bullet list into a document",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "items": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List items",
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "Position to insert (optional)",
+                    },
+                },
+                "required": ["documentId", "items"],
+            },
+        ),
+        Tool(
+            name="insert_numbered_list",
+            description="Insert a numbered list into a document",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "items": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List items",
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "Position to insert (optional)",
+                    },
+                },
+                "required": ["documentId", "items"],
+            },
+        ),
+        Tool(
+            name="list_documents",
+            description="List all Google Docs in Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {"maxResults": {"type": "integer", "default": 50}},
+            },
+        ),
+        Tool(
+            name="share_document",
+            description="Share a document with a user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string"},
+                    "email": {"type": "string"},
+                    "role": {
+                        "type": "string",
+                        "enum": ["reader", "writer", "commenter"],
+                        "default": "reader",
+                    },
+                },
+                "required": ["documentId", "email"],
+            },
+        ),
+        Tool(
+            name="create_daily_report",
+            description="Create a daily report document with predefined sections",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Report title (optional, defaults to dated title)",
+                    },
+                    "sections": {
+                        "type": "object",
+                        "properties": {
+                            "summary": {"type": "string"},
+                            "tasks_completed": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                            "tasks_pending": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                            "notes": {"type": "string"},
+                        },
+                    },
+                },
+            },
+        ),
+        # ==================== DRIVE TOOLS ====================
+        Tool(
+            name="list_files",
+            description="List files in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "folderId": {
+                        "type": "string",
+                        "description": "Folder ID to list (optional, root if not specified)",
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Additional search query",
+                    },
+                    "maxResults": {"type": "integer", "default": 50},
+                },
+            },
+        ),
+        Tool(
+            name="list_folders",
+            description="List only folders in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "parentFolderId": {
+                        "type": "string",
+                        "description": "Parent folder ID (optional)",
+                    },
+                    "maxResults": {"type": "integer", "default": 50},
+                },
+            },
+        ),
+        Tool(
+            name="create_folder",
+            description="Create a new folder in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Folder name"},
+                    "parentFolderId": {
+                        "type": "string",
+                        "description": "Parent folder ID (optional)",
+                    },
+                },
+                "required": ["name"],
+            },
+        ),
+        Tool(
+            name="upload_file",
+            description="Upload a file to Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "File name"},
+                    "content": {
+                        "type": "string",
+                        "description": "File content (text or base64 for binary)",
+                    },
+                    "mimeType": {
+                        "type": "string",
+                        "description": "MIME type",
+                        "default": "text/plain",
+                    },
+                    "folderId": {
+                        "type": "string",
+                        "description": "Destination folder ID (optional)",
+                    },
+                },
+                "required": ["name", "content"],
+            },
+        ),
+        Tool(
+            name="download_file",
+            description="Download a file from Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string", "description": "File ID to download"}
+                },
+                "required": ["fileId"],
+            },
+        ),
+        Tool(
+            name="move_file",
+            description="Move a file to a different folder",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string"},
+                    "newFolderId": {
+                        "type": "string",
+                        "description": "Destination folder ID",
+                    },
+                },
+                "required": ["fileId", "newFolderId"],
+            },
+        ),
+        Tool(
+            name="copy_file",
+            description="Copy a file in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string"},
+                    "newName": {
+                        "type": "string",
+                        "description": "Name for the copy (optional)",
+                    },
+                    "folderId": {
+                        "type": "string",
+                        "description": "Destination folder (optional)",
+                    },
+                },
+                "required": ["fileId"],
+            },
+        ),
+        Tool(
+            name="delete_file",
+            description="Delete a file or folder (moves to trash)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {
+                        "type": "string",
+                        "description": "File or folder ID to delete",
+                    }
+                },
+                "required": ["fileId"],
+            },
+        ),
+        Tool(
+            name="search_files",
+            description="Search for files in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search query (e.g., \"name contains 'report'\", \"mimeType='application/pdf'\")",
+                    },
+                    "maxResults": {"type": "integer", "default": 50},
+                },
+                "required": ["query"],
+            },
+        ),
+        Tool(
+            name="share_file",
+            description="Share a file or folder with a user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string"},
+                    "email": {"type": "string"},
+                    "role": {
+                        "type": "string",
+                        "enum": ["reader", "writer", "commenter"],
+                        "default": "reader",
+                    },
+                    "sendNotification": {"type": "boolean", "default": True},
+                },
+                "required": ["fileId", "email"],
+            },
+        ),
+        Tool(
+            name="share_file_with_anyone",
+            description="Share a file with anyone who has the link",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string"},
+                    "role": {
+                        "type": "string",
+                        "enum": ["reader", "writer"],
+                        "default": "reader",
+                    },
+                },
+                "required": ["fileId"],
+            },
+        ),
+        Tool(
+            name="get_file_metadata",
+            description="Get detailed metadata about a file",
+            inputSchema={
+                "type": "object",
+                "properties": {"fileId": {"type": "string"}},
+                "required": ["fileId"],
+            },
+        ),
+        Tool(
+            name="rename_file",
+            description="Rename a file or folder",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileId": {"type": "string"},
+                    "newName": {"type": "string"},
+                },
+                "required": ["fileId", "newName"],
+            },
+        ),
+        Tool(
+            name="get_storage_quota",
+            description="Get Google Drive storage quota information",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="export_to_drive",
+            description="Export content to a file in Google Drive",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "fileName": {"type": "string"},
+                    "content": {"type": "string"},
+                    "folderId": {
+                        "type": "string",
+                        "description": "Optional destination folder",
+                    },
+                    "mimeType": {"type": "string", "default": "text/plain"},
+                },
+                "required": ["fileName", "content"],
+            },
+        ),
+        # ==================== LOCAL STORAGE TOOLS ====================
+        Tool(
+            name="set_profile",
+            description="Set a personal profile field (name, email, phone, linkedin, github, summary, etc.)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "description": "Field name (e.g., 'name', 'email', 'phone', 'linkedin')",
+                    },
+                    "value": {"type": "string", "description": "Field value"},
+                },
+                "required": ["field", "value"],
+            },
+        ),
+        Tool(
+            name="get_profile",
+            description="Get personal profile information",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "description": "Specific field to get (optional, returns all if not specified)",
+                    }
+                },
+            },
+        ),
+        Tool(
+            name="get_full_profile",
+            description="Get complete profile with skills, experience, and education",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="add_job_application",
+            description="Add a new job application to track",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "company": {"type": "string"},
+                    "position": {"type": "string"},
+                    "location": {"type": "string"},
+                    "salaryRange": {"type": "string"},
+                    "jobUrl": {"type": "string"},
+                    "dateApplied": {
+                        "type": "string",
+                        "description": "Date in YYYY-MM-DD format",
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "applied",
+                            "screening",
+                            "interviewing",
+                            "offer",
+                            "rejected",
+                            "withdrawn",
+                        ],
+                    },
+                    "contactName": {"type": "string"},
+                    "contactEmail": {"type": "string"},
+                    "notes": {"type": "string"},
+                },
+                "required": ["company", "position"],
+            },
+        ),
+        Tool(
+            name="get_job_applications",
+            description="Get job applications with optional filters",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string"},
+                    "company": {"type": "string"},
+                    "limit": {"type": "integer", "default": 50},
+                },
+            },
+        ),
+        Tool(
+            name="update_job_application",
+            description="Update a job application",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "applicationId": {"type": "integer"},
+                    "status": {"type": "string"},
+                    "notes": {"type": "string"},
+                    "followUpDate": {"type": "string"},
+                },
+                "required": ["applicationId"],
+            },
+        ),
+        Tool(
+            name="add_interview",
+            description="Add an interview for a job application",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "applicationId": {"type": "integer"},
+                    "interviewDate": {
+                        "type": "string",
+                        "description": "Date/time in ISO format",
+                    },
+                    "interviewType": {
+                        "type": "string",
+                        "description": "phone, video, onsite, technical, etc.",
+                    },
+                    "interviewerName": {"type": "string"},
+                    "interviewerEmail": {"type": "string"},
+                    "notes": {"type": "string"},
+                },
+                "required": ["applicationId", "interviewDate", "interviewType"],
+            },
+        ),
+        Tool(
+            name="get_interviews",
+            description="Get interviews with optional filters",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "applicationId": {"type": "integer"},
+                    "status": {"type": "string"},
+                    "upcomingOnly": {"type": "boolean", "default": False},
+                },
+            },
+        ),
+        Tool(
+            name="add_contact",
+            description="Add a networking contact",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "email": {"type": "string"},
+                    "phone": {"type": "string"},
+                    "company": {"type": "string"},
+                    "title": {"type": "string"},
+                    "linkedinUrl": {"type": "string"},
+                    "relationship": {"type": "string"},
+                    "notes": {"type": "string"},
+                },
+                "required": ["name"],
+            },
+        ),
+        Tool(
+            name="get_contacts",
+            description="Get networking contacts",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "company": {"type": "string"},
+                    "search": {"type": "string"},
+                },
+            },
+        ),
+        Tool(
+            name="add_skill",
+            description="Add a skill to your profile",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "skillName": {"type": "string"},
+                    "category": {
+                        "type": "string",
+                        "description": "e.g., programming, framework, tool, soft skill",
+                    },
+                    "proficiency": {
+                        "type": "string",
+                        "enum": ["beginner", "intermediate", "advanced", "expert"],
+                    },
+                    "yearsExperience": {"type": "integer"},
+                },
+                "required": ["skillName"],
+            },
+        ),
+        Tool(
+            name="get_skills",
+            description="Get all skills, optionally filtered by category",
+            inputSchema={
+                "type": "object",
+                "properties": {"category": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="add_work_experience",
+            description="Add work experience to your profile",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "company": {"type": "string"},
+                    "title": {"type": "string"},
+                    "startDate": {"type": "string"},
+                    "endDate": {"type": "string"},
+                    "isCurrent": {"type": "boolean"},
+                    "description": {"type": "string"},
+                    "achievements": {"type": "string"},
+                    "technologies": {"type": "string"},
+                },
+                "required": ["company", "title"],
+            },
+        ),
+        Tool(
+            name="get_work_experience",
+            description="Get all work experience",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="add_education",
+            description="Add education to your profile",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "institution": {"type": "string"},
+                    "degree": {"type": "string"},
+                    "fieldOfStudy": {"type": "string"},
+                    "startDate": {"type": "string"},
+                    "endDate": {"type": "string"},
+                    "gpa": {"type": "string"},
+                    "achievements": {"type": "string"},
+                },
+                "required": ["institution"],
+            },
+        ),
+        Tool(
+            name="get_education",
+            description="Get all education entries",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="add_task",
+            description="Add a task or reminder",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "dueDate": {"type": "string"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high"]},
+                    "category": {"type": "string"},
+                    "relatedApplicationId": {"type": "integer"},
+                },
+                "required": ["title"],
+            },
+        ),
+        Tool(
+            name="get_tasks",
+            description="Get tasks/reminders",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string"},
+                    "category": {"type": "string"},
+                    "includeCompleted": {"type": "boolean", "default": False},
+                },
+            },
+        ),
+        Tool(
+            name="complete_task",
+            description="Mark a task as completed",
+            inputSchema={
+                "type": "object",
+                "properties": {"taskId": {"type": "integer"}},
+                "required": ["taskId"],
+            },
+        ),
+        Tool(
+            name="add_note",
+            description="Add a note",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "content": {"type": "string"},
+                    "title": {"type": "string"},
+                    "category": {"type": "string"},
+                    "tags": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["content"],
+            },
+        ),
+        Tool(
+            name="get_notes",
+            description="Get notes with optional filters",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string"},
+                    "search": {"type": "string"},
+                },
+            },
+        ),
+        Tool(
+            name="add_email_template",
+            description="Add an email template for reuse",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                    "templateType": {
+                        "type": "string",
+                        "description": "e.g., followup, thankyou, introduction",
+                    },
+                },
+                "required": ["name", "body"],
+            },
+        ),
+        Tool(
+            name="get_email_template",
+            description="Get an email template by name",
+            inputSchema={
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
+        ),
+        Tool(
+            name="list_email_templates",
+            description="List all email templates",
+            inputSchema={
+                "type": "object",
+                "properties": {"templateType": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="get_job_search_summary",
+            description="Get summary statistics of your job search",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        # ==================== MEMORY SYSTEM TOOLS ====================
+        # These tools store EVERYTHING about the user - who they are, what they do, how they do it
+        Tool(
+            name="save_about_me",
+            description="Save any information about the user. Use this when user says 'save this', 'remember this', or shares personal info. Categories: personal, professional, contact, preferences, facts",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "Category: personal, professional, contact, preferences, facts",
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "What this info is about (e.g., 'name', 'email', 'favorite_tool')",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "The actual information to save",
+                    },
+                },
+                "required": ["category", "key", "value"],
+            },
+        ),
+        Tool(
+            name="get_about_me",
+            description="Get stored information about the user. Use this FIRST before answering questions about the user.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "Optional: filter by category",
+                    }
+                },
+            },
+        ),
+        Tool(
+            name="remember",
+            description="Quickly remember anything - facts, preferences, notes, temporary info. Use for any 'save this' or 'remember this' request.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "topic": {"type": "string", "description": "What this is about"},
+                    "content": {
+                        "type": "string",
+                        "description": "The information to remember",
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional tags",
+                    },
+                    "importance": {
+                        "type": "string",
+                        "enum": ["low", "normal", "high"],
+                        "default": "normal",
+                    },
+                },
+                "required": ["topic", "content"],
+            },
+        ),
+        Tool(
+            name="recall",
+            description="Recall stored memories. Search by topic, tags, or keyword.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "topic": {"type": "string"},
+                    "tags": {"type": "string"},
+                    "search": {"type": "string", "description": "Keyword search"},
+                },
+            },
+        ),
+        Tool(
+            name="add_behavior",
+            description="Store how the user does things - work habits, patterns, approaches",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "behavior_type": {
+                        "type": "string",
+                        "description": "Type: work, communication, decision_making, problem_solving, learning",
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "Description of the behavior",
+                    },
+                    "context": {"type": "string"},
+                    "frequency": {"type": "string"},
+                    "importance": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"],
+                        "default": "medium",
+                    },
+                },
+                "required": ["behavior_type", "description"],
+            },
+        ),
+        Tool(
+            name="get_behaviors",
+            description="Get stored behavior patterns",
+            inputSchema={
+                "type": "object",
+                "properties": {"behavior_type": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="add_preference",
+            description="Store user preferences - what they like/dislike, how they want things done",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "Category: tools, communication, work, lifestyle, technology",
+                    },
+                    "preference": {"type": "string", "description": "The preference"},
+                    "value": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "priority": {"type": "integer", "default": 5},
+                },
+                "required": ["category", "preference"],
+            },
+        ),
+        Tool(
+            name="get_preferences",
+            description="Get stored preferences",
+            inputSchema={
+                "type": "object",
+                "properties": {"category": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="add_goal",
+            description="Store user goals and objectives",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "goal_type": {
+                        "type": "string",
+                        "description": "Type: career, learning, health, financial, personal, project",
+                    },
+                    "description": {"type": "string"},
+                    "timeframe": {"type": "string"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high"]},
+                    "milestones": {"type": "string"},
+                },
+                "required": ["goal_type", "description"],
+            },
+        ),
+        Tool(
+            name="get_goals",
+            description="Get stored goals",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "goal_type": {"type": "string"},
+                    "status": {"type": "string", "default": "active"},
+                },
+            },
+        ),
+        Tool(
+            name="add_work_style",
+            description="Store how the user works - time management, focus, collaboration style",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "aspect": {
+                        "type": "string",
+                        "description": "Aspect: time_management, focus, collaboration, communication, tools, environment",
+                    },
+                    "description": {"type": "string"},
+                    "examples": {"type": "string"},
+                    "tips_for_ai": {
+                        "type": "string",
+                        "description": "How AI should adapt to this style",
+                    },
+                },
+                "required": ["aspect", "description"],
+            },
+        ),
+        Tool(
+            name="get_work_style",
+            description="Get stored work style preferences",
+            inputSchema={
+                "type": "object",
+                "properties": {"aspect": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="add_fact",
+            description="Store a factual piece of information about the user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "Category: personal, professional, education, achievement, certification",
+                    },
+                    "fact": {"type": "string"},
+                    "context": {"type": "string"},
+                    "source": {"type": "string"},
+                },
+                "required": ["category", "fact"],
+            },
+        ),
+        Tool(
+            name="get_facts",
+            description="Get stored facts about the user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string"},
+                    "search": {"type": "string"},
+                },
+            },
+        ),
+        Tool(
+            name="add_pattern",
+            description="Store a recurring pattern the user follows",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "pattern_type": {
+                        "type": "string",
+                        "description": "Type: daily, weekly, work, personal, seasonal, situational",
+                    },
+                    "description": {"type": "string"},
+                    "trigger": {"type": "string"},
+                    "frequency": {"type": "string"},
+                    "time_context": {"type": "string"},
+                },
+                "required": ["pattern_type", "description"],
+            },
+        ),
+        Tool(
+            name="get_patterns",
+            description="Get stored patterns",
+            inputSchema={
+                "type": "object",
+                "properties": {"pattern_type": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="add_decision_style",
+            description="Store how the user makes decisions in different areas",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "decision_area": {
+                        "type": "string",
+                        "description": "Area: career, financial, technical, personal, work, purchases",
+                    },
+                    "approach": {"type": "string"},
+                    "factors": {"type": "string"},
+                    "examples": {"type": "string"},
+                },
+                "required": ["decision_area", "approach"],
+            },
+        ),
+        Tool(
+            name="get_decision_styles",
+            description="Get stored decision-making styles",
+            inputSchema={
+                "type": "object",
+                "properties": {"decision_area": {"type": "string"}},
+            },
+        ),
+        Tool(
+            name="log_interaction",
+            description="Log an interaction or activity with the user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "interaction_type": {
+                        "type": "string",
+                        "description": "Type: conversation, task, decision, meeting, research, project",
+                    },
+                    "summary": {"type": "string"},
+                    "details": {"type": "string"},
+                    "outcome": {"type": "string"},
+                    "learnings": {"type": "string"},
+                },
+                "required": ["interaction_type", "summary"],
+            },
+        ),
+        Tool(
+            name="get_interactions",
+            description="Get logged interactions",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "interaction_type": {"type": "string"},
+                    "limit": {"type": "integer", "default": 50},
+                },
+            },
+        ),
+        Tool(
+            name="learn_about_user",
+            description="Log something new learned about the user during conversation",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "Category: preference, behavior, style, fact, pattern",
+                    },
+                    "learned": {"type": "string"},
+                    "context": {"type": "string"},
+                    "confidence": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"],
+                        "default": "medium",
+                    },
+                },
+                "required": ["category", "learned"],
+            },
+        ),
+        Tool(
+            name="get_learnings",
+            description="Get things learned about the user",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string"},
+                    "limit": {"type": "integer", "default": 50},
+                },
+            },
+        ),
+        Tool(
+            name="get_everything_about_user",
+            description="Get ALL stored information about the user - complete memory dump. Use this at start of conversations.",
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="search_memory",
+            description="Search across all memory for a term",
+            inputSchema={
+                "type": "object",
+                "properties": {"search_term": {"type": "string"}},
+                "required": ["search_term"],
             },
         ),
     ]
 
-    logger.info(f"Listed {len(tools)} tools")
-    return tools
-
 
 @server.call_tool()
-async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    """
-    Handle tool calls from Claude Desktop
-    """
-    logger.info(f"Tool called: {name}", tool=name, arguments=arguments)
-
+async def call_tool(name: str, arguments: dict):
     try:
-        # Test LLM
-        if name == "test_llm":
-            prompt = arguments.get("prompt", "Hello!")
-            force_provider = arguments.get("force_provider")
+        result = None
 
-            response = await llm_manager.generate(
-                prompt=prompt, force_provider=force_provider
+        # ==================== SHEETS ====================
+        if name == "create_spreadsheet":
+            result = sheets.create_spreadsheet(
+                arguments["title"], arguments.get("sheetNames")
             )
 
-            result = {
-                "success": True,
-                "provider_used": response.provider,
-                "response": response.content,
-                "usage": response.usage,
-                "cost": response.cost,
-                "latency": response.latency,
-            }
+        elif name == "read_sheet":
+            spreadsheet_id = arguments.get("spreadsheetId") or config.get(
+                "google", {}
+            ).get("spreadsheetId")
+            result = sheets.read_sheet_data(spreadsheet_id, arguments["range"])
 
-            return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # LLM Health Check
-        elif name == "llm_health":
-            health = await llm_manager.health_check()
-
-            result = {"success": True, "health": health}
-
-            return [
-                TextContent(type="text", text=json.dumps(result, indent=2, default=str))
-            ]
-
-        # AI Assistant
-        elif name == "ai_assistant":
-            task = arguments.get("task", "")
-            context = arguments.get("context", "")
-
-            system_prompt = "You are a helpful AI assistant. Provide clear, accurate, and useful responses."
-
-            if context:
-                prompt = f"Context: {context}\n\nTask: {task}"
-            else:
-                prompt = task
-
-            response = await llm_manager.generate(
-                prompt=prompt, system_prompt=system_prompt
+        elif name == "write_sheet":
+            spreadsheet_id = arguments.get("spreadsheetId") or config.get(
+                "google", {}
+            ).get("spreadsheetId")
+            result = sheets.write_sheet_data(
+                spreadsheet_id, arguments["range"], arguments["values"]
             )
 
-            result = {
-                "success": True,
-                "response": response.content,
-                "provider": response.provider,
-                "cost": response.cost,
-            }
+        elif name == "append_sheet":
+            spreadsheet_id = arguments.get("spreadsheetId") or config.get(
+                "google", {}
+            ).get("spreadsheetId")
+            result = sheets.append_sheet_data(
+                spreadsheet_id, arguments["range"], arguments["values"]
+            )
 
-            return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "get_sheet_info":
+            spreadsheet_id = arguments.get("spreadsheetId") or config.get(
+                "google", {}
+            ).get("spreadsheetId")
+            result = sheets.get_sheet_info(spreadsheet_id)
 
-        # Show Configuration
-        elif name == "show_config":
-            llm_config = config.get_llm_config()
+        elif name == "create_sheet_tab":
+            result = sheets.create_sheet_tab(
+                arguments["spreadsheetId"], arguments["tabName"]
+            )
 
-            enabled_providers = [
-                p["name"]
-                for p in llm_config.get("providers", [])
-                if p.get("enabled", True)
-            ]
+        elif name == "list_spreadsheets":
+            result = sheets.list_spreadsheets(arguments.get("maxResults", 50))
 
-            result = {
-                "success": True,
-                "configuration": {
-                    "llm_providers": enabled_providers,
-                    "circuit_breaker": llm_config.get("circuit_breaker", {}),
-                    "rate_limit": llm_config.get("rate_limit", {}),
-                    "environment": config.get("environment", "production"),
-                },
-            }
+        elif name == "format_cells":
+            result = sheets.format_cells(
+                arguments["spreadsheetId"],
+                arguments["range"],
+                arguments["formatOptions"],
+            )
 
-            return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "add_formula":
+            result = sheets.add_formula(
+                arguments["spreadsheetId"], arguments["cell"], arguments["formula"]
+            )
 
-        # Create Calendar Event
-        elif name == "create_calendar_event":
-            from dateutil import parser
-            import pytz
+        elif name == "share_spreadsheet":
+            result = sheets.share_spreadsheet(
+                arguments["spreadsheetId"],
+                arguments["email"],
+                arguments.get("role", "reader"),
+            )
 
-            title = arguments.get("title")
-            start_time_str = arguments.get("start_time")
-            end_time_str = arguments.get("end_time")
-            description = arguments.get("description")
-            location = arguments.get("location")
-            reminders = arguments.get("reminders")
-            timezone = arguments.get("timezone", "America/Los_Angeles")
+        elif name == "create_job_tracker":
+            result = sheets.create_job_tracker(
+                arguments.get("title", "Job Applications Tracker")
+            )
 
-            # Parse times
-            try:
-                start_time = parser.parse(start_time_str)
-                end_time = parser.parse(end_time_str)
+        # ==================== GMAIL ====================
+        elif name == "list_emails":
+            result = gmail.list_emails(
+                arguments.get("maxResults", 10), arguments.get("query", "")
+            )
 
-                # Make timezone aware if not already
-                tz = pytz.timezone(timezone)
-                if start_time.tzinfo is None:
-                    start_time = tz.localize(start_time)
-                if end_time.tzinfo is None:
-                    end_time = tz.localize(end_time)
+        elif name == "get_email_detail":
+            result = gmail.get_email_detail(arguments["messageId"])
 
-                result = calendar_adapter.create_event(
-                    summary=title,
-                    start_time=start_time,
-                    end_time=end_time,
-                    description=description,
-                    location=location,
-                    reminders=reminders,
-                    timezone=timezone,
-                )
-
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-            except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to parse times or create event: {str(e)}",
-                }
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # Get Calendar Events
-        elif name == "get_calendar_events":
-            from dateutil import parser
-            import pytz
-
-            time_min_str = arguments.get("time_min")
-            time_max_str = arguments.get("time_max")
-            max_results = arguments.get("max_results", 10)
-
-            try:
-                time_min = None
-                time_max = None
-
-                if time_min_str:
-                    if time_min_str.lower() in ["now", "today"]:
-                        time_min = datetime.now(pytz.UTC)
-                    else:
-                        time_min = parser.parse(time_min_str)
-                        if time_min.tzinfo is None:
-                            time_min = pytz.UTC.localize(time_min)
-
-                if time_max_str:
-                    if time_max_str.lower() == "end_of_day":
-                        time_max = datetime.now(pytz.UTC).replace(
-                            hour=23, minute=59, second=59
-                        )
-                    elif time_max_str.lower() == "end_of_week":
-                        from datetime import timedelta
-
-                        time_max = datetime.now(pytz.UTC) + timedelta(days=7)
-                    else:
-                        time_max = parser.parse(time_max_str)
-                        if time_max.tzinfo is None:
-                            time_max = pytz.UTC.localize(time_max)
-
-                result = calendar_adapter.get_events(
-                    time_min=time_min, time_max=time_max, max_results=max_results
-                )
-
-                return [
-                    TextContent(
-                        type="text", text=json.dumps(result, indent=2, default=str)
-                    )
-                ]
-
-            except Exception as e:
-                result = {"success": False, "error": f"Failed to get events: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # Update Calendar Event
-        elif name == "update_calendar_event":
-            from dateutil import parser
-            import pytz
-
-            event_id = arguments.get("event_id")
-            title = arguments.get("title")
-            start_time_str = arguments.get("start_time")
-            end_time_str = arguments.get("end_time")
-            description = arguments.get("description")
-            reminders = arguments.get("reminders")
-
-            try:
-                start_time = None
-                end_time = None
-
-                if start_time_str:
-                    start_time = parser.parse(start_time_str)
-                    if start_time.tzinfo is None:
-                        start_time = pytz.UTC.localize(start_time)
-
-                if end_time_str:
-                    end_time = parser.parse(end_time_str)
-                    if end_time.tzinfo is None:
-                        end_time = pytz.UTC.localize(end_time)
-
-                result = calendar_adapter.update_event(
-                    event_id=event_id,
-                    summary=title,
-                    start_time=start_time,
-                    end_time=end_time,
-                    description=description,
-                    reminders=reminders,
-                )
-
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-            except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to update event: {str(e)}",
-                }
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # AGENT: Book Calendar Time
-        elif name == "book_calendar_time":
-            request = arguments.get("request")
-            timezone = arguments.get("timezone", "America/Los_Angeles")
-
-            try:
-                result = await calendar_agent.book_time(
-                    request=request, timezone=timezone
-                )
-
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-            except Exception as e:
-                result = {"success": False, "error": f"Agent failed: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # AGENT: Find Free Time
-        elif name == "find_free_time":
-            from dateutil import parser as date_parser
-            import pytz
-
-            date_str = arguments.get("date", "today")
-            duration_minutes = arguments.get("duration_minutes", 60)
-            between_hours = arguments.get("between_hours", [9, 17])
-
-            try:
-                # Parse date
-                now = datetime.now(pytz.timezone("America/Los_Angeles"))
-
-                if date_str.lower() == "today":
-                    search_date = now
-                elif date_str.lower() == "tomorrow":
-                    search_date = now + timedelta(days=1)
-                else:
-                    search_date = date_parser.parse(date_str)
-                    if search_date.tzinfo is None:
-                        search_date = pytz.timezone("America/Los_Angeles").localize(
-                            search_date
-                        )
-
-                result = await calendar_agent.find_free_slots(
-                    date=search_date,
-                    duration_minutes=duration_minutes,
-                    between_hours=tuple(between_hours),
-                )
-
-                return [
-                    TextContent(
-                        type="text", text=json.dumps(result, indent=2, default=str)
-                    )
-                ]
-
-            except Exception as e:
-                result = {"success": False, "error": f"Agent failed: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # EMAIL TOOLS
-
-        # Search Emails
-        elif name == "search_emails":
-            try:
-                result = gmail_adapter.search_emails(
-                    query=arguments.get("query"),
-                    max_results=arguments.get("max_results", 50),
-                    after_date=arguments.get("after_date"),
-                    before_date=arguments.get("before_date"),
-                    from_email=arguments.get("from_email"),
-                    to_email=arguments.get("to_email"),
-                    subject=arguments.get("subject"),
-                    has_attachment=arguments.get("has_attachment"),
-                    is_unread=arguments.get("is_unread"),
-                )
-
-                return [
-                    TextContent(
-                        type="text", text=json.dumps(result, indent=2, default=str)
-                    )
-                ]
-
-            except Exception as e:
-                result = {
-                    "success": False,
-                    "error": f"Failed to search emails: {str(e)}",
-                }
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # Get Email
-        elif name == "get_email":
-            try:
-                email_id = arguments.get("email_id")
-                result = gmail_adapter.get_email(email_id)
-
-                return [
-                    TextContent(
-                        type="text", text=json.dumps(result, indent=2, default=str)
-                    )
-                ]
-
-            except Exception as e:
-                result = {"success": False, "error": f"Failed to get email: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # Send Email (Manual)
         elif name == "send_email":
-            try:
-                result = gmail_adapter.send_email(
-                    to=arguments.get("to"),
-                    subject=arguments.get("subject"),
-                    body=arguments.get("body"),
-                    cc=arguments.get("cc"),
-                    bcc=arguments.get("bcc"),
-                    html=arguments.get("html", False),
-                )
+            result = gmail.send_email(
+                arguments["to"],
+                arguments["subject"],
+                arguments["body"],
+                arguments.get("isHtml", False),
+            )
 
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "search_emails":
+            result = gmail.search_emails(arguments["query"])
 
-            except Exception as e:
-                result = {"success": False, "error": f"Failed to send email: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "create_draft":
+            result = gmail.create_draft(
+                arguments["to"],
+                arguments["subject"],
+                arguments["body"],
+                arguments.get("isHtml", False),
+                arguments.get("cc"),
+                arguments.get("bcc"),
+            )
 
-        # AGENT: Compose and Send Email
-        elif name == "compose_and_send_email":
-            try:
-                request = arguments.get("request")
-                to = arguments.get("to")
-                subject = arguments.get("subject")
-                additional_context = arguments.get("additional_context")
+        elif name == "list_drafts":
+            result = gmail.list_drafts(arguments.get("maxResults", 20))
 
-                result = await email_agent.compose_and_send(
-                    request=request,
-                    to=to,
-                    subject=subject,
-                    additional_context=additional_context,
-                )
+        elif name == "get_draft":
+            result = gmail.get_draft(arguments["draftId"])
 
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "update_draft":
+            result = gmail.update_draft(
+                arguments["draftId"],
+                arguments.get("to"),
+                arguments.get("subject"),
+                arguments.get("body"),
+                arguments.get("isHtml", False),
+            )
 
-            except Exception as e:
-                result = {"success": False, "error": f"Email agent failed: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "send_draft":
+            result = gmail.send_draft(arguments["draftId"])
 
-        # AGENT: Draft Email (Preview Only)
-        elif name == "draft_email":
-            try:
-                request = arguments.get("request")
-                to = arguments.get("to")
-                subject = arguments.get("subject")
-                additional_context = arguments.get("additional_context")
+        elif name == "delete_draft":
+            result = gmail.delete_draft(arguments["draftId"])
 
-                result = await email_agent.draft_email(
-                    request=request,
-                    to=to,
-                    subject=subject,
-                    additional_context=additional_context,
-                )
-
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-            except Exception as e:
-                result = {"success": False, "error": f"Email agent failed: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-        # Reply to Email
         elif name == "reply_to_email":
-            try:
-                email_id = arguments.get("email_id")
-                body = arguments.get("body")
-                html = arguments.get("html", False)
+            result = gmail.reply_to_email(
+                arguments["messageId"],
+                arguments["body"],
+                arguments.get("isHtml", False),
+            )
 
-                result = gmail_adapter.reply_to_email(
-                    email_id=email_id, body=body, html=html
-                )
+        elif name == "forward_email":
+            result = gmail.forward_email(
+                arguments["messageId"],
+                arguments["to"],
+                arguments.get("additionalMessage", ""),
+            )
 
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "add_label":
+            result = gmail.add_label(arguments["messageId"], arguments["labelName"])
 
-            except Exception as e:
-                result = {"success": False, "error": f"Failed to reply: {str(e)}"}
-                return [TextContent(type="text", text=json.dumps(result, indent=2))]
+        elif name == "list_labels":
+            result = gmail.list_labels()
 
-        # Unknown tool
+        elif name == "trash_email":
+            result = gmail.trash_email(arguments["messageId"])
+
+        elif name == "archive_email":
+            result = gmail.archive_email(arguments["messageId"])
+
+        elif name == "create_followup_draft":
+            result = gmail.create_followup_draft(
+                arguments["companyName"],
+                arguments["contactName"],
+                arguments["position"],
+                arguments.get("daysSinceApplication", 7),
+            )
+
+        elif name == "create_thank_you_draft":
+            result = gmail.create_thank_you_draft(
+                arguments["interviewerName"],
+                arguments["companyName"],
+                arguments["position"],
+                arguments.get("interviewTopics"),
+            )
+
+        # ==================== CALENDAR ====================
+        elif name == "list_calendar_events":
+            result = calendar.list_events(
+                arguments.get("calendarId")
+                or config.get("google", {}).get("calendarId", "primary"),
+                arguments.get("maxResults", 10),
+                arguments.get("timeMin"),
+            )
+
+        elif name == "create_calendar_event":
+            result = calendar.create_event(
+                arguments.get("calendarId")
+                or config.get("google", {}).get("calendarId", "primary"),
+                {
+                    "summary": arguments["summary"],
+                    "description": arguments.get("description", ""),
+                    "start": arguments["start"],
+                    "end": arguments["end"],
+                    "location": arguments.get("location", ""),
+                    "attendees": arguments.get("attendees", []),
+                    "timeZone": arguments.get("timeZone", "America/Los_Angeles"),
+                },
+            )
+
+        elif name == "update_calendar_event":
+            result = calendar.update_event(
+                arguments.get("calendarId")
+                or config.get("google", {}).get("calendarId", "primary"),
+                arguments["eventId"],
+                {
+                    "summary": arguments.get("summary"),
+                    "description": arguments.get("description"),
+                    "start": arguments.get("start"),
+                    "end": arguments.get("end"),
+                    "location": arguments.get("location"),
+                    "attendees": arguments.get("attendees"),
+                    "timeZone": arguments.get("timeZone", "America/Los_Angeles"),
+                },
+            )
+
+        elif name == "delete_calendar_event":
+            result = calendar.delete_event(
+                arguments.get("calendarId")
+                or config.get("google", {}).get("calendarId", "primary"),
+                arguments["eventId"],
+            )
+
+        elif name == "get_calendar_event":
+            result = calendar.get_event(
+                arguments.get("calendarId")
+                or config.get("google", {}).get("calendarId", "primary"),
+                arguments["eventId"],
+            )
+
+        # ==================== DOCS ====================
+        elif name == "create_document":
+            result = docs.create_document(
+                arguments["title"], arguments.get("initialContent")
+            )
+
+        elif name == "read_document":
+            result = docs.read_document(arguments["documentId"])
+
+        elif name == "append_to_document":
+            result = docs.append_to_document(
+                arguments["documentId"], arguments["content"]
+            )
+
+        elif name == "format_document_text":
+            result = docs.format_text(
+                arguments["documentId"],
+                arguments["startIndex"],
+                arguments["endIndex"],
+                arguments["formatOptions"],
+            )
+
+        elif name == "apply_paragraph_style":
+            result = docs.apply_paragraph_style(
+                arguments["documentId"],
+                arguments["startIndex"],
+                arguments["endIndex"],
+                arguments["styleOptions"],
+            )
+
+        elif name == "insert_table":
+            result = docs.insert_table(
+                arguments["documentId"],
+                arguments["rows"],
+                arguments["cols"],
+                arguments.get("data"),
+                arguments.get("index"),
+            )
+
+        elif name == "insert_bullet_list":
+            result = docs.insert_bullet_list(
+                arguments["documentId"], arguments["items"], arguments.get("index")
+            )
+
+        elif name == "insert_numbered_list":
+            result = docs.insert_numbered_list(
+                arguments["documentId"], arguments["items"], arguments.get("index")
+            )
+
+        elif name == "list_documents":
+            result = docs.list_documents(arguments.get("maxResults", 50))
+
+        elif name == "share_document":
+            result = docs.share_document(
+                arguments["documentId"],
+                arguments["email"],
+                arguments.get("role", "reader"),
+            )
+
+        elif name == "create_daily_report":
+            result = docs.create_daily_report(
+                arguments.get("title"), arguments.get("sections")
+            )
+
+        # ==================== DRIVE ====================
+        elif name == "list_files":
+            result = drive.list_files(
+                arguments.get("folderId"),
+                arguments.get("query"),
+                arguments.get("maxResults", 50),
+            )
+
+        elif name == "list_folders":
+            result = drive.list_folders(
+                arguments.get("parentFolderId"), arguments.get("maxResults", 50)
+            )
+
+        elif name == "create_folder":
+            result = drive.create_folder(
+                arguments["name"], arguments.get("parentFolderId")
+            )
+
+        elif name == "upload_file":
+            result = drive.upload_file(
+                arguments["name"],
+                arguments["content"],
+                arguments.get("mimeType", "text/plain"),
+                arguments.get("folderId"),
+            )
+
+        elif name == "download_file":
+            result = drive.download_file(arguments["fileId"])
+
+        elif name == "move_file":
+            result = drive.move_file(arguments["fileId"], arguments["newFolderId"])
+
+        elif name == "copy_file":
+            result = drive.copy_file(
+                arguments["fileId"], arguments.get("newName"), arguments.get("folderId")
+            )
+
+        elif name == "delete_file":
+            result = drive.delete_file(arguments["fileId"])
+
+        elif name == "search_files":
+            result = drive.search_files(
+                arguments["query"], arguments.get("maxResults", 50)
+            )
+
+        elif name == "share_file":
+            result = drive.share_file(
+                arguments["fileId"],
+                arguments["email"],
+                arguments.get("role", "reader"),
+                arguments.get("sendNotification", True),
+            )
+
+        elif name == "share_file_with_anyone":
+            result = drive.share_file_with_anyone(
+                arguments["fileId"], arguments.get("role", "reader")
+            )
+
+        elif name == "get_file_metadata":
+            result = drive.get_file_metadata(arguments["fileId"])
+
+        elif name == "rename_file":
+            result = drive.rename_file(arguments["fileId"], arguments["newName"])
+
+        elif name == "get_storage_quota":
+            result = drive.get_storage_quota()
+
+        elif name == "export_to_drive":
+            result = drive.export_to_drive(
+                arguments["fileName"],
+                arguments["content"],
+                arguments.get("folderId"),
+                arguments.get("mimeType", "text/plain"),
+            )
+
+        # ==================== LOCAL STORAGE ====================
+        elif name == "set_profile":
+            result = storage.set_profile(arguments["field"], arguments["value"])
+
+        elif name == "get_profile":
+            result = storage.get_profile(arguments.get("field"))
+
+        elif name == "get_full_profile":
+            result = storage.get_full_profile()
+
+        elif name == "add_job_application":
+            kwargs = {}
+            if "location" in arguments:
+                kwargs["location"] = arguments["location"]
+            if "salaryRange" in arguments:
+                kwargs["salary_range"] = arguments["salaryRange"]
+            if "jobUrl" in arguments:
+                kwargs["job_url"] = arguments["jobUrl"]
+            if "dateApplied" in arguments:
+                kwargs["date_applied"] = arguments["dateApplied"]
+            if "status" in arguments:
+                kwargs["status"] = arguments["status"]
+            if "contactName" in arguments:
+                kwargs["contact_name"] = arguments["contactName"]
+            if "contactEmail" in arguments:
+                kwargs["contact_email"] = arguments["contactEmail"]
+            if "notes" in arguments:
+                kwargs["notes"] = arguments["notes"]
+            result = storage.add_job_application(
+                arguments["company"], arguments["position"], **kwargs
+            )
+
+        elif name == "get_job_applications":
+            result = storage.get_job_applications(
+                arguments.get("status"),
+                arguments.get("company"),
+                arguments.get("limit", 50),
+            )
+
+        elif name == "update_job_application":
+            kwargs = {}
+            if "status" in arguments:
+                kwargs["status"] = arguments["status"]
+            if "notes" in arguments:
+                kwargs["notes"] = arguments["notes"]
+            if "followUpDate" in arguments:
+                kwargs["follow_up_date"] = arguments["followUpDate"]
+            result = storage.update_job_application(
+                arguments["applicationId"], **kwargs
+            )
+
+        elif name == "add_interview":
+            kwargs = {}
+            if "interviewerName" in arguments:
+                kwargs["interviewer_name"] = arguments["interviewerName"]
+            if "interviewerEmail" in arguments:
+                kwargs["interviewer_email"] = arguments["interviewerEmail"]
+            if "notes" in arguments:
+                kwargs["notes"] = arguments["notes"]
+            result = storage.add_interview(
+                arguments["applicationId"],
+                arguments["interviewDate"],
+                arguments["interviewType"],
+                **kwargs,
+            )
+
+        elif name == "get_interviews":
+            result = storage.get_interviews(
+                arguments.get("applicationId"),
+                arguments.get("status"),
+                arguments.get("upcomingOnly", False),
+            )
+
+        elif name == "add_contact":
+            kwargs = {}
+            for field in [
+                "email",
+                "phone",
+                "company",
+                "title",
+                "relationship",
+                "notes",
+            ]:
+                if field in arguments:
+                    kwargs[field] = arguments[field]
+            if "linkedinUrl" in arguments:
+                kwargs["linkedin_url"] = arguments["linkedinUrl"]
+            result = storage.add_contact(arguments["name"], **kwargs)
+
+        elif name == "get_contacts":
+            result = storage.get_contacts(
+                arguments.get("company"), arguments.get("search")
+            )
+
+        elif name == "add_skill":
+            result = storage.add_skill(
+                arguments["skillName"],
+                arguments.get("category"),
+                arguments.get("proficiency"),
+                arguments.get("yearsExperience"),
+            )
+
+        elif name == "get_skills":
+            result = storage.get_skills(arguments.get("category"))
+
+        elif name == "add_work_experience":
+            kwargs = {}
+            if "startDate" in arguments:
+                kwargs["start_date"] = arguments["startDate"]
+            if "endDate" in arguments:
+                kwargs["end_date"] = arguments["endDate"]
+            if "isCurrent" in arguments:
+                kwargs["is_current"] = arguments["isCurrent"]
+            if "description" in arguments:
+                kwargs["description"] = arguments["description"]
+            if "achievements" in arguments:
+                kwargs["achievements"] = arguments["achievements"]
+            if "technologies" in arguments:
+                kwargs["technologies"] = arguments["technologies"]
+            result = storage.add_work_experience(
+                arguments["company"], arguments["title"], **kwargs
+            )
+
+        elif name == "get_work_experience":
+            result = storage.get_work_experience()
+
+        elif name == "add_education":
+            kwargs = {}
+            for field in ["degree", "gpa", "achievements"]:
+                if field in arguments:
+                    kwargs[field] = arguments[field]
+            if "fieldOfStudy" in arguments:
+                kwargs["field_of_study"] = arguments["fieldOfStudy"]
+            if "startDate" in arguments:
+                kwargs["start_date"] = arguments["startDate"]
+            if "endDate" in arguments:
+                kwargs["end_date"] = arguments["endDate"]
+            result = storage.add_education(arguments["institution"], **kwargs)
+
+        elif name == "get_education":
+            result = storage.get_education()
+
+        elif name == "add_task":
+            kwargs = {}
+            if "description" in arguments:
+                kwargs["description"] = arguments["description"]
+            if "dueDate" in arguments:
+                kwargs["due_date"] = arguments["dueDate"]
+            if "priority" in arguments:
+                kwargs["priority"] = arguments["priority"]
+            if "category" in arguments:
+                kwargs["category"] = arguments["category"]
+            if "relatedApplicationId" in arguments:
+                kwargs["related_application_id"] = arguments["relatedApplicationId"]
+            result = storage.add_task(arguments["title"], **kwargs)
+
+        elif name == "get_tasks":
+            result = storage.get_tasks(
+                arguments.get("status"),
+                arguments.get("category"),
+                arguments.get("includeCompleted", False),
+            )
+
+        elif name == "complete_task":
+            result = storage.complete_task(arguments["taskId"])
+
+        elif name == "add_note":
+            result = storage.add_note(
+                arguments["content"],
+                arguments.get("title"),
+                arguments.get("category"),
+                arguments.get("tags"),
+            )
+
+        elif name == "get_notes":
+            result = storage.get_notes(
+                arguments.get("category"), arguments.get("search")
+            )
+
+        elif name == "add_email_template":
+            result = storage.add_email_template(
+                arguments["name"],
+                arguments["body"],
+                arguments.get("subject"),
+                arguments.get("templateType"),
+            )
+
+        elif name == "get_email_template":
+            result = storage.get_email_template(arguments["name"])
+
+        elif name == "list_email_templates":
+            result = storage.list_email_templates(arguments.get("templateType"))
+
+        elif name == "get_job_search_summary":
+            result = storage.get_job_search_summary()
+
+        # ==================== MEMORY SYSTEM ====================
+        elif name == "save_about_me":
+            result = memory.set_identity(
+                arguments["category"], arguments["key"], arguments["value"]
+            )
+
+        elif name == "get_about_me":
+            result = memory.get_identity(arguments.get("category"))
+
+        elif name == "remember":
+            result = memory.remember(
+                arguments["topic"],
+                arguments["content"],
+                arguments.get("tags"),
+                arguments.get("importance", "normal"),
+            )
+
+        elif name == "recall":
+            result = memory.recall(
+                arguments.get("topic"), arguments.get("tags"), arguments.get("search")
+            )
+
+        elif name == "add_behavior":
+            result = memory.add_behavior(
+                arguments["behavior_type"],
+                arguments["description"],
+                arguments.get("context"),
+                arguments.get("frequency"),
+                arguments.get("importance", "medium"),
+                arguments.get("examples"),
+            )
+
+        elif name == "get_behaviors":
+            result = memory.get_behaviors(arguments.get("behavior_type"))
+
+        elif name == "add_preference":
+            result = memory.add_preference(
+                arguments["category"],
+                arguments["preference"],
+                arguments.get("value"),
+                arguments.get("reason"),
+                arguments.get("priority", 5),
+            )
+
+        elif name == "get_preferences":
+            result = memory.get_preferences(arguments.get("category"))
+
+        elif name == "add_goal":
+            result = memory.add_goal(
+                arguments["goal_type"],
+                arguments["description"],
+                arguments.get("timeframe"),
+                arguments.get("priority", "medium"),
+                arguments.get("milestones"),
+            )
+
+        elif name == "get_goals":
+            result = memory.get_goals(
+                arguments.get("goal_type"), arguments.get("status", "active")
+            )
+
+        elif name == "add_work_style":
+            result = memory.add_work_style(
+                arguments["aspect"],
+                arguments["description"],
+                arguments.get("examples"),
+                arguments.get("tips_for_ai"),
+            )
+
+        elif name == "get_work_style":
+            result = memory.get_work_style(arguments.get("aspect"))
+
+        elif name == "add_fact":
+            result = memory.add_fact(
+                arguments["category"],
+                arguments["fact"],
+                arguments.get("context"),
+                arguments.get("source"),
+            )
+
+        elif name == "get_facts":
+            result = memory.get_facts(
+                arguments.get("category"), arguments.get("search")
+            )
+
+        elif name == "add_pattern":
+            result = memory.add_pattern(
+                arguments["pattern_type"],
+                arguments["description"],
+                arguments.get("trigger"),
+                arguments.get("frequency"),
+                arguments.get("time_context"),
+                arguments.get("notes"),
+            )
+
+        elif name == "get_patterns":
+            result = memory.get_patterns(arguments.get("pattern_type"))
+
+        elif name == "add_decision_style":
+            result = memory.add_decision_style(
+                arguments["decision_area"],
+                arguments["approach"],
+                arguments.get("factors"),
+                arguments.get("examples"),
+            )
+
+        elif name == "get_decision_styles":
+            result = memory.get_decision_styles(arguments.get("decision_area"))
+
+        elif name == "log_interaction":
+            result = memory.log_interaction(
+                arguments["interaction_type"],
+                arguments["summary"],
+                arguments.get("details"),
+                arguments.get("outcome"),
+                arguments.get("learnings"),
+            )
+
+        elif name == "get_interactions":
+            result = memory.get_interactions(
+                arguments.get("interaction_type"), arguments.get("limit", 50)
+            )
+
+        elif name == "learn_about_user":
+            result = memory.learn_about_user(
+                arguments["category"],
+                arguments["learned"],
+                arguments.get("context"),
+                arguments.get("confidence", "medium"),
+            )
+
+        elif name == "get_learnings":
+            result = memory.get_learnings(
+                arguments.get("category"), arguments.get("limit", 50)
+            )
+
+        elif name == "get_everything_about_user":
+            result = memory.get_everything_about_user()
+
+        elif name == "search_memory":
+            result = memory.search_all_memory(arguments["search_term"])
+
         else:
             result = {"success": False, "error": f"Unknown tool: {name}"}
 
-            return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-    except Exception as e:
-        logger.error(f"Tool execution failed: {e}", tool=name, error=str(e))
-
-        result = {"success": False, "error": str(e), "tool": name}
-
         return [TextContent(type="text", text=json.dumps(result, indent=2))]
+
+    except Exception as error:
+        return [
+            TextContent(
+                type="text",
+                text=json.dumps({"success": False, "error": str(error)}, indent=2),
+            )
+        ]
 
 
 async def main():
-    """Main entry point for MCP server"""
     from mcp.server.stdio import stdio_server
 
-    logger.info("=" * 70)
-    logger.info("Enhanced MCP Server Starting")
-    logger.info("=" * 70)
-
-    # Initialize
-    if not initialize():
-        logger.error("Initialization failed - exiting")
-        sys.exit(1)
-
-    logger.info("Server initialized successfully")
-    logger.info("Waiting for Claude Desktop connection...")
-
-    # Run server
     async with stdio_server() as (read_stream, write_stream):
         await server.run(
             read_stream, write_stream, server.create_initialization_options()
@@ -1032,13 +2404,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        logger.info("Server stopped by user")
-    except Exception as e:
-        logger.error(f"Server error: {e}")
-        import traceback
-
-        traceback.print_exc()
-        sys.exit(1)
+    asyncio.run(main())

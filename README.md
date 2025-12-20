@@ -1,39 +1,41 @@
 # MCP Server for Google Services
 
-A production-grade Model Context Protocol (MCP) server that integrates Google services with Claude Desktop. Provides 80+ tools for Gmail, Calendar, Drive, Sheets, and Docs operations with intelligent LLM fallback capabilities.
+A Model Context Protocol (MCP) server that integrates Google services with Claude Desktop. Provides 80+ tools for Gmail, Calendar, Drive, Sheets, and Docs operations.
 
 ## Features
 
-- **Gmail Integration**: Search, read, send, reply, categorize emails with AI assistance
-- **Google Calendar**: Create events, detect conflicts, find free slots, manage reminders
-- **Google Drive**: Search documents, get summaries, manage files
-- **Google Sheets**: Read, write, append data, create trackers
-- **Google Docs**: Create and edit documents
-- **LLM Fallback System**: Multi-provider fallback (Euri -> Deepseek -> Gemini -> Claude)
-- **Production Features**: Circuit breakers, rate limiting, health monitoring
+- **Gmail**: Search, read, send, reply, label, and organize emails
+- **Google Calendar**: Create, update, delete events; find free slots
+- **Google Drive**: Search, list, read files and folders
+- **Google Sheets**: Read, write, append data; manage spreadsheets
+- **Google Docs**: Create and read documents
+- **Memory System**: Persistent storage for context and preferences
+- **Database Support**: Optional PostgreSQL and MongoDB integration
 
-## Repository Structure
+## Project Structure
 
 ```
 mcpwithgoogle/
-├── mcppractical/          # Primary implementation (actively used)
-│   ├── src/
-│   │   ├── mcp_server.py  # Main MCP server with 80+ tools
-│   │   ├── google_*.py    # Google service integrations
-│   │   ├── memory_system.py
-│   │   └── local_storage.py
-│   ├── config.example.json
-│   └── requirements.txt
-├── src/                   # Enhanced implementation with LLM fallback
-│   ├── mcp_server.py
-│   ├── adapters/
-│   ├── agents/
-│   ├── models/
-│   └── utils/
+├── src/
+│   ├── mcp_server.py      # Main MCP server (80+ tools)
+│   ├── google_auth.py     # OAuth authentication
+│   ├── google_gmail.py    # Gmail operations
+│   ├── google_calendar.py # Calendar operations
+│   ├── google_drive.py    # Drive operations
+│   ├── google_sheets.py   # Sheets operations
+│   ├── google_docs.py     # Docs operations
+│   ├── memory_system.py   # Persistent memory
+│   ├── local_storage.py   # Local data storage
+│   └── setup.py           # OAuth setup script
 ├── config/
-│   └── config.yaml
+│   └── claude_desktop_config.json  # Example Claude config
+├── scripts/
+│   └── setup_my_profile.py
+├── config.example.json    # Google OAuth config template
+├── authenticate.py        # Authentication script
+├── requirements.txt
 ├── .env.example
-└── requirements.txt
+└── README.md
 ```
 
 ## Prerequisites
@@ -58,12 +60,6 @@ cd mcpwithgoogle
 ### Step 2: Install Dependencies
 
 ```bash
-# For mcppractical (recommended - currently in use)
-cd mcppractical
-pip install -r requirements.txt
-
-# Or for enhanced version
-cd ..
 pip install -r requirements.txt
 ```
 
@@ -78,52 +74,40 @@ pip install -r requirements.txt
    - Google Sheets API
 4. Go to **Credentials** > **Create Credentials** > **OAuth 2.0 Client ID**
 5. Select **Desktop app** as application type
-6. Download the credentials and save as `credentials.json` in the project folder
+6. Download the credentials and save as `credentials.json` in the project root
 
-### Step 4: Configure Environment
+### Step 4: Configure
 
-For mcppractical:
 ```bash
-cd mcppractical
+# Copy example config
 cp config.example.json config.json
-# Edit config.json with your Google OAuth credentials
+
+# Edit with your Google OAuth credentials
 ```
 
-For enhanced version:
-```bash
-cp .env.example .env
-# Edit .env with your API keys
-```
-
-Required environment variables (.env):
-```
-GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:8080
-
-# LLM Providers (at least one required for enhanced version)
-EURI_API_KEY=your-euri-key
-DEEPSEEK_API_KEY=your-deepseek-key
-GEMINI_API_KEY=your-gemini-key
-ANTHROPIC_API_KEY=your-claude-key
+**config.json:**
+```json
+{
+  "google": {
+    "clientId": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "clientSecret": "YOUR_CLIENT_SECRET",
+    "redirectUri": "http://localhost",
+    "calendarId": "primary"
+  }
+}
 ```
 
 ### Step 5: Authenticate with Google
 
 ```bash
-# For mcppractical
-cd mcppractical
 python authenticate.py
-
-# For enhanced version
-python src/setup.py
 ```
 
-This opens a browser window for Google OAuth. After authorization, tokens are saved locally.
+This opens a browser for Google OAuth. After authorization, tokens are saved locally.
 
 ### Step 6: Configure Claude Desktop
 
-Locate your Claude Desktop configuration file:
+Edit your Claude Desktop configuration file:
 
 | OS | Path |
 |----|------|
@@ -131,46 +115,30 @@ Locate your Claude Desktop configuration file:
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
-Add the MCP server configuration:
+Add:
 
-**For mcppractical (recommended):**
 ```json
 {
   "mcpServers": {
     "google-workspace": {
       "command": "python",
       "args": [
-        "C:\\path\\to\\mcpwithgoogle\\mcppractical\\src\\mcp_server.py"
-      ],
-      "env": {},
-      "cwd": "C:\\path\\to\\mcpwithgoogle\\mcppractical"
-    }
-  }
-}
-```
-
-**For enhanced version:**
-```json
-{
-  "mcpServers": {
-    "google-services": {
-      "command": "python",
-      "args": [
         "C:\\path\\to\\mcpwithgoogle\\src\\mcp_server.py"
       ],
-      "env": {}
+      "env": {},
+      "cwd": "C:\\path\\to\\mcpwithgoogle"
     }
   }
 }
 ```
 
-Replace `C:\\path\\to\\` with your actual absolute path.
+**Important:** Replace `C:\\path\\to\\` with your actual absolute path.
 
 ### Step 7: Restart Claude Desktop
 
 1. Completely quit Claude Desktop (check system tray)
 2. Restart Claude Desktop
-3. The MCP tools will be automatically available
+3. The tools will be automatically available
 
 ## Verify Installation
 
@@ -179,38 +147,47 @@ In Claude Desktop, type:
 Show me available tools
 ```
 
-You should see 30-80+ tools listed depending on which implementation you use.
+You should see 80+ tools listed.
 
 ## Available Tools
 
 ### Email Tools
 - `search_emails` - Search Gmail with queries
-- `get_email` - Get email content by ID
+- `get_email` - Get email by ID
 - `send_email` - Send new email
-- `reply_to_email` - Reply to existing email
-- `categorize_emails` - AI categorization of emails
+- `reply_to_email` - Reply to email
+- `list_labels` - List Gmail labels
+- `create_label` - Create new label
+- `move_to_label` - Move email to label
 
 ### Calendar Tools
-- `get_calendar_events` - List calendar events
-- `create_calendar_event` - Create new event
-- `update_calendar_event` - Modify existing event
-- `delete_calendar_event` - Remove event
-- `find_free_slots` - Find available time slots
+- `get_calendar_events` - List events
+- `create_calendar_event` - Create event
+- `update_calendar_event` - Update event
+- `delete_calendar_event` - Delete event
+- `find_free_slots` - Find available times
 
 ### Drive Tools
-- `search_drive` - Search files in Google Drive
-- `get_document_content` - Read document content
+- `search_drive` - Search files
 - `list_drive_files` - List files in folder
+- `get_file_content` - Read file content
+- `create_folder` - Create folder
 
 ### Sheets Tools
 - `read_sheet` - Read spreadsheet data
 - `write_sheet` - Write to spreadsheet
-- `append_sheet` - Append rows to spreadsheet
+- `append_sheet` - Append rows
+- `create_sheet` - Create new spreadsheet
 
-### Memory/Storage Tools (mcppractical)
+### Docs Tools
+- `create_doc` - Create document
+- `read_doc` - Read document content
+
+### Memory Tools
 - `remember` - Store information
-- `recall` - Retrieve stored information
-- `forget` - Remove stored information
+- `recall` - Retrieve information
+- `forget` - Remove information
+- `list_memories` - List all stored items
 
 ## Example Usage
 
@@ -218,25 +195,25 @@ In Claude Desktop:
 
 ```
 "Show my unread emails from today"
-"Schedule a meeting with john@example.com tomorrow at 2 PM"
+"Schedule a meeting tomorrow at 2 PM with john@example.com"
 "Find documents about 'project proposal' in my Drive"
 "What meetings do I have this week?"
-"Send an email to team@example.com about the project update"
+"Remember that my favorite color is blue"
 ```
 
 ## Troubleshooting
 
 ### MCP Server Not Appearing
 
-1. Check the path in `claude_desktop_config.json` is absolute and correct
+1. Verify the path in `claude_desktop_config.json` is absolute and correct
 2. Ensure Python is in your system PATH
-3. Check Claude Desktop logs for errors
-4. Restart Claude Desktop completely
+3. Restart Claude Desktop completely
+4. Check Claude Desktop logs for errors
 
 ### Authentication Errors
 
-1. Verify `credentials.json` exists in the correct folder
-2. Delete `tokens.json` and re-authenticate
+1. Delete `tokens.json` and re-run `python authenticate.py`
+2. Verify `credentials.json` exists in project root
 3. Check Google Cloud Console for API quota issues
 
 ### Import Errors
@@ -245,46 +222,12 @@ In Claude Desktop:
 pip install --upgrade -r requirements.txt
 ```
 
-## Configuration
-
-### config.yaml (Enhanced Version)
-
-```yaml
-llm:
-  providers:
-    - name: euri
-      priority: 1
-      enabled: true
-  circuit_breaker:
-    failure_threshold: 5
-    timeout: 60
-  rate_limit:
-    calls_per_minute: 100
-```
-
-### config.json (mcppractical)
-
-```json
-{
-  "google": {
-    "clientId": "YOUR_CLIENT_ID",
-    "clientSecret": "YOUR_CLIENT_SECRET",
-    "redirectUri": "http://localhost"
-  }
-}
-```
-
 ## Security Notes
 
 - Never commit `credentials.json`, `tokens.json`, or `config.json` to git
-- Store API keys in environment variables or `.env` file
 - The `.gitignore` file excludes sensitive files by default
+- Store API keys in environment variables when possible
 
 ## License
 
 MIT License
-
-## Acknowledgments
-
-- Anthropic for Claude Desktop and MCP protocol
-- Google for comprehensive API ecosystem
